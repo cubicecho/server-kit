@@ -1,0 +1,24 @@
+# GraphQL
+
+`@cubicecho/server-kit/graphql` has what every Yoga 6 server shares: operation limits, coded errors, input validation and a logger that never prints a request's variables.
+
+```ts
+import { graphqlLogger, REQUEST_ID, useOperationLimits } from '@cubicecho/server-kit/graphql';
+import { createYoga } from 'graphql-yoga';
+
+const yoga = createYoga({
+  schema,
+  graphqlEndpoint: '/graphql',
+  logging: graphqlLogger,
+  requestId: REQUEST_ID,
+  plugins: [useOperationLimits()],
+});
+```
+
+- `useOperationLimits({ maxCost: 15_000 })` replaces a bound of `OPERATION_LIMIT_DEFAULTS`. It holds subscriptions to them too.
+- Give `buildSchema` the same page sizes: `limits: { defaultLimit: OPERATION_LIMIT_DEFAULTS.defaultPageSize, maxLimit: OPERATION_LIMIT_DEFAULTS.maxPageSize }`.
+- `badInput`, `notFound`, `forbidden`, `conflict`, `unauthenticated` and `rateLimited` build the errors a client reads, by `ErrorCode`. Anything else thrown is masked and logged.
+- `parseOrThrow(schema, value)` takes a zod 4 schema and throws `BAD_USER_INPUT` with its first issue.
+- `requireAuth(context)` returns `context.userId`, or throws `UNAUTHENTICATED`.
+- `REQUEST_ID` gives each request an id of the server's own. It is in the log line of a masked error and in the `x-request-id` response header.
+- In tests, alias `graphql` to `node_modules/graphql/index.js`: Vitest otherwise loads its two builds.
