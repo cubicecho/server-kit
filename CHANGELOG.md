@@ -1,3 +1,10 @@
+# [0.3.0](https://github.com/cubicecho/server-kit/compare/v0.2.0...v0.3.0) (2026-11-30)
+
+
+### Features
+
+* GraphQL limits, errors, validation and logging, and the sign-in throttle ([d76f0df](https://github.com/cubicecho/server-kit/commit/d76f0df4e451c7de895a30b4157bb24ecb7cdbfc))
+
 # [0.2.0](https://github.com/cubicecho/server-kit/compare/v0.1.0...v0.2.0) (2026-11-30)
 
 
