@@ -13,6 +13,7 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 - `src/auth/`: the better-auth options and plugins servers share
 - `src/columns/`: Drizzle columns that keep to the table conventions
 - `src/db/`: making a database ready at boot
+- `src/graphql/`: limits, coded errors, validation and logging for Yoga
 - `src/testing/`: checks an app's tests call. Only `index.ts` imports Vitest
 - `src/consts.ts`: the Postgres majors
 - `_agents/docs/`: the pages that ship

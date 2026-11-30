@@ -39,3 +39,16 @@ const auth = betterAuth({
 - `paths` moves the app's `login`, `verify` and `signedIn` pages.
 - An option after the spread replaces the preset's whole value, so `session: { … }` has to repeat `expiresIn`.
 - `@better-auth/sso` and `better-auth` are peers: install both in the server.
+
+## Rate limiting sign-in
+
+better-auth's own limiter never sees a server-side call, so every sign-in step calls `throttle` first.
+
+```ts
+import { createRateLimiter, throttle } from '@cubicecho/server-kit/auth';
+
+const limiter = createRateLimiter();
+throttle({ limiter, ip: request.ip }, 'sign-in-magic-link', email);
+```
+
+It counts by address and by account, each step on its own budget, and throws `TOO_MANY_REQUESTS` with `retryAfter`.

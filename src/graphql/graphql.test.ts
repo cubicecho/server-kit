@@ -1,0 +1,189 @@
+import { buildSchema, GraphQLError, isObjectType, parse } from 'graphql';
+import { createSchema, createYoga } from 'graphql-yoga';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import {
+  assertWithinLimits,
+  badInput,
+  ErrorCode,
+  errorMessage,
+  graphqlLogger,
+  OPERATION_LIMIT_DEFAULTS,
+  parseOrThrow,
+  REQUEST_ID,
+  requireAuth,
+  useOperationLimits,
+} from './index.ts';
+
+const { maxAliases, maxDepth, maxCost } = OPERATION_LIMIT_DEFAULTS;
+const ran = vi.fn();
+
+/** A server whose list is priced by its limit, as drizzle-graphql prices one. */
+function serve() {
+  const schema = createSchema({
+    typeDefs: /* GraphQL */ `
+      type Node {
+        id: ID
+        next: Node
+        list(limit: Int): [Node]
+      }
+      type Query {
+        node: Node
+        list(limit: Int): [Node]
+        broken: String
+        refused: String
+      }
+      type Subscription {
+        node: Node
+      }
+    `,
+    resolvers: {
+      Query: {
+        node: () => {
+          ran();
+          return {};
+        },
+        list: () => [],
+        broken: () => {
+          throw new Error('the database is on fire');
+        },
+        refused: () => {
+          throw badInput('Title cannot be empty.');
+        },
+      },
+      Subscription: {
+        node: {
+          subscribe: async function* () {
+            ran();
+            yield { node: {} };
+          },
+        },
+      },
+    },
+  });
+  for (const name of ['Query', 'Node']) {
+    const type = schema.getType(name);
+    const list = isObjectType(type) ? type.getFields().list : undefined;
+    if (list !== undefined) {
+      list.extensions = {
+        complexity: ({ args, childComplexity }: { args: { limit?: number }; childComplexity: number }) =>
+          (args.limit ?? 1) * childComplexity,
+      };
+    }
+  }
+  return createYoga({ schema, logging: graphqlLogger, requestId: REQUEST_ID, plugins: [useOperationLimits()] });
+}
+
+/** Sends one operation over HTTP. */
+async function send(query: string, headers: Record<string, string> = {}) {
+  const response = await serve().fetch('http://test/graphql', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify({ query }),
+  });
+  return { status: response.status, text: await response.text(), id: response.headers.get('x-request-id') };
+}
+
+const nested = (levels: number) => `${'next { '.repeat(levels - 2)}id ${'} '.repeat(levels - 2)}`;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  ran.mockClear();
+});
+
+describe('useOperationLimits, over HTTP on Yoga 6', () => {
+  it('lets an ordinary operation run', async () => {
+    expect((await send('{ node { id } }')).status).toBe(200);
+    expect(ran).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['too deep', `{ node { ${nested(maxDepth + 1)} } }`],
+    ['too aliased', `{ ${Array.from({ length: maxAliases + 1 }, (_, n) => `a${n}: node { id }`).join(' ')} }`],
+    ['too costly', `{ node { id } list(limit: ${maxCost}) { id list(limit: 2) { id } } }`],
+  ])('refuses one that is %s as a 400, and runs nothing', async (_name, query) => {
+    const { status, text } = await send(query);
+    expect(status).toBe(400);
+    expect(JSON.parse(text).errors[0].extensions.code).toBe(ErrorCode.QueryTooComplex);
+    expect(ran).not.toHaveBeenCalled();
+  });
+
+  it('refuses a subscription that is too deep, and starts nothing', async () => {
+    const query = `subscription { node { ${nested(maxDepth + 1)} } }`;
+    const { text } = await send(query, { accept: 'text/event-stream' });
+    expect(text).toContain(ErrorCode.QueryTooComplex);
+    expect(ran).not.toHaveBeenCalled();
+  });
+
+  it('starts a subscription within the limits', async () => {
+    await send('subscription { node { id } }', { accept: 'text/event-stream' });
+    expect(ran).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('assertWithinLimits', () => {
+  const schema = buildSchema('type Query { a(n: Int!): Int b: Int c: Int }');
+
+  it('prices __typename at nothing, and takes overrides', () => {
+    const document = parse('{ __typename b c }');
+    expect(() => assertWithinLimits({ schema, document }, { maxCost: 2 })).not.toThrow();
+    expect(() => assertWithinLimits({ schema, document }, { maxCost: 1 })).toThrow(/costs 2/);
+  });
+
+  it('leaves a missing variable for execution to report', () => {
+    const document = parse('query ($n: Int!) { a(n: $n) }');
+    expect(() => assertWithinLimits({ schema, document })).not.toThrow();
+  });
+});
+
+describe('errors', () => {
+  it('masks an unexpected one and logs its cause, and passes a coded one through', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const masked = await send('{ broken }', { 'x-request-id': 'chosen-by-the-caller' });
+    expect(masked.text).not.toContain('on fire');
+    expect(masked.id).not.toBe('chosen-by-the-caller');
+    const [line] = log.mock.calls;
+    expect(line?.slice(0, 2)).toEqual(['[graphql]', masked.id]);
+    expect(line).toContainEqual(expect.objectContaining({ message: 'the database is on fire' }));
+    log.mockClear();
+    const coded = JSON.parse((await send('{ refused }')).text);
+    expect(coded.errors[0]).toMatchObject({
+      message: 'Title cannot be empty.',
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it('logs nothing about an ordinary request, whatever the environment asks for', async () => {
+    vi.stubEnv('DEBUG', '1');
+    const lines = (['error', 'warn', 'info', 'log', 'debug'] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => {}),
+    );
+    await send('{ node { id } }');
+    for (const line of lines) {
+      expect(line).not.toHaveBeenCalled();
+    }
+    vi.unstubAllEnvs();
+  });
+
+  it('reads who is signed in', () => {
+    expect(requireAuth({ userId: 'u' })).toBe('u');
+    for (const userId of [undefined, null, '']) {
+      expect(() => requireAuth({ userId })).toThrow(GraphQLError);
+    }
+  });
+
+  it('reads the message of anything thrown', () => {
+    expect(errorMessage(new Error('no'))).toBe('no');
+    expect(errorMessage('no')).toBe('no');
+  });
+});
+
+describe('parseOrThrow', () => {
+  it('takes a zod schema, and reports its first issue', () => {
+    const schema = z.object({ title: z.string().trim().min(1, 'Title cannot be empty.') });
+    const parsed: { title: string } = parseOrThrow(schema, { title: ' a ' });
+    expect(parsed).toEqual({ title: 'a' });
+    expect(() => parseOrThrow(schema, { title: '' })).toThrow('Title cannot be empty.');
+  });
+});
