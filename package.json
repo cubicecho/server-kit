@@ -55,10 +55,10 @@
     "test": "vitest run"
   },
   "peerDependencies": {
-    "@electric-sql/pglite": ">=0.5",
+    "@electric-sql/pglite": "^0.5.0",
     "drizzle-orm": "1.0.0-rc.5",
     "postgres": "^3.4.0",
-    "vitest": ">=3"
+    "vitest": "^5.0.0"
   },
   "peerDependenciesMeta": {
     "@electric-sql/pglite": {
