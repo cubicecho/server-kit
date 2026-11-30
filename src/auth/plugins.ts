@@ -14,14 +14,15 @@ export interface MagicLink {
   token: string;
 }
 
-/** What an app gives `signInPlugins`. */
+/** OIDC sign-in and pairing, without the two URLs, which follow from `appUrl`. */
+export type OidcOptions = Omit<Parameters<typeof oidcPairingPlugins>[0], 'signedInURL' | 'errorURL'>;
+
+/** What an app gives `signInPlugins`, besides OIDC. */
 export interface SignInOptions extends Partial<Pick<AuthSettings, 'magicLinkTtlMinutes'>> {
   /** Where users reach the app. */
   appUrl: string;
   /** Delivers a sign-in link, or undefined on an instance that cannot email. */
   deliver: ((link: MagicLink) => Promise<void>) | undefined;
-  /** OIDC sign-in and pairing, without the two URLs, which follow from `appUrl`. */
-  oidc: Omit<Parameters<typeof oidcPairingPlugins>[0], 'signedInURL' | 'errorURL'>;
   /**
    * Pages that are somewhere else in this app.
    *
@@ -31,19 +32,18 @@ export interface SignInOptions extends Partial<Pick<AuthSettings, 'magicLinkTtlM
 }
 
 /**
- * How people sign in: bearer sessions, OIDC with pairing, and emailed links. Never a password.
+ * The plugins every server has: bearer sessions, and emailed links when there is a way to deliver them.
  *
- * @param options - The app's links and provider.
- * @returns The plugins, to spread into `plugins`.
+ * @param options - The app's links.
+ * @returns The plugins.
  */
-export function signInPlugins({
+function linkPlugins({
   appUrl,
   deliver,
-  oidc,
   paths,
   magicLinkTtlMinutes = AUTH_DEFAULTS.magicLinkTtlMinutes,
 }: SignInOptions) {
-  const { login, verify, signedIn } = { ...AUTH_PATHS, ...paths };
+  const { verify } = { ...AUTH_PATHS, ...paths };
   const links =
     deliver === undefined
       ? []
@@ -56,11 +56,36 @@ export function signInPlugins({
               deliver({ email, token, url: `${appUrl}${verify}?token=${encodeURIComponent(token)}` }),
           }),
         ];
+  return [bearer(), ...links];
+}
+
+/**
+ * Those, with OIDC sign-in and pairing.
+ *
+ * @param options - The app's links.
+ * @param oidc - The app's OIDC options.
+ * @returns The plugins.
+ */
+function oidcPlugins(options: SignInOptions, oidc: OidcOptions) {
+  const { appUrl, paths } = options;
+  const { login, signedIn } = { ...AUTH_PATHS, ...paths };
   return [
-    bearer(),
+    ...linkPlugins(options),
     ...oidcPairingPlugins({ ...oidc, signedInURL: `${appUrl}${signedIn}`, errorURL: `${appUrl}${login}` }),
-    ...links,
   ];
+}
+
+/**
+ * How people sign in: bearer sessions, emailed links, and OIDC with pairing. Never a password.
+ *
+ * @param options - The app's links, and its OIDC options.
+ * @param options.oidc - `false` for a server without OIDC. It has to be said, so that it is never left out by accident.
+ * @returns The plugins, to spread into `plugins`.
+ */
+export function signInPlugins(options: SignInOptions & { oidc: OidcOptions }): ReturnType<typeof oidcPlugins>;
+export function signInPlugins(options: SignInOptions & { oidc: false }): ReturnType<typeof linkPlugins>;
+export function signInPlugins({ oidc, ...options }: SignInOptions & { oidc: OidcOptions | false }) {
+  return oidc === false ? linkPlugins(options) : oidcPlugins(options, oidc);
 }
 
 /**
