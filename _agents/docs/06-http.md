@@ -1,0 +1,30 @@
+# HTTP
+
+`@cubicecho/server-kit/http` has what surrounds an Express app: a clean stop, the health check, serving the built app, and the two OIDC redirects.
+
+```ts
+import { checkHealth, createStaticHandler, HTTP_DEFAULTS, HttpStatus, mountAuthRedirects } from '@cubicecho/server-kit/http';
+import express from 'express';
+
+const app = express();
+app.use('/graphql', express.json({ limit: HTTP_DEFAULTS.bodyLimit }));
+app.get('/healthz', async (_req, res) => {
+  const health = await checkHealth(db, version());
+  res.status(health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable).json(health);
+});
+mountAuthRedirects(app, { auth, serverUrl: serverUrl(), appUrl: appUrl() });
+app.use(createStaticHandler(staticDir));
+```
+
+```ts
+import { stopOnSignals } from '@cubicecho/server-kit/http';
+
+const server = app.listen(port());
+stopOnSignals(server, { before: () => scheduler.stop(), after: closeDatabase });
+```
+
+- Mount `/healthz` and `mountAuthRedirects` before the static handler, which answers every path.
+- `checkHealth` logs why Postgres did not answer and never says it: anyone may ask, and a driver's error names hosts.
+- `createStaticHandler` keeps `/assets/` and `/_expo/` files for a year, and answers 404 for one that is gone. Anything else that is not a file is `index.html`.
+- `stopOnSignals` drains, runs `after`, and exits within `shutdownDeadlineSeconds`, under Docker's 10. A second signal exits at once.
+- `oidcSignInUrl` and `oidcRedirectUri` name the two OIDC routes for a provider.
