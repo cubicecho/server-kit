@@ -1,0 +1,89 @@
+{
+  "name": "@cubicecho/server-kit",
+  "version": "0.1.0",
+  "description": "The server code every cubicecho GraphQL backend shares: database boot, id columns and the checks that keep a schema to the standard.",
+  "license": "MIT",
+  "author": "Benjamin Van Treese",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cubicecho/server-kit.git"
+  },
+  "homepage": "https://github.com/cubicecho/server-kit#readme",
+  "bugs": {
+    "url": "https://github.com/cubicecho/server-kit/issues"
+  },
+  "keywords": [
+    "cubicecho",
+    "postgres",
+    "drizzle",
+    "server"
+  ],
+  "exports": {
+    "./columns": {
+      "types": "./dist/columns/index.d.ts",
+      "import": "./dist/columns/index.js"
+    },
+    "./db": {
+      "types": "./dist/db/index.d.ts",
+      "import": "./dist/db/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "llms.txt",
+    "_agents/docs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build && agent-docs llms",
+    "check": "npm run check:biome && npm run check:types",
+    "check:biome": "biome check --write .",
+    "check:types": "tsc --noEmit",
+    "llms": "agent-docs llms",
+    "docs:check": "agent-docs check",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "@electric-sql/pglite": ">=0.5",
+    "drizzle-orm": "1.0.0-rc.5",
+    "postgres": "^3.4.0",
+    "vitest": ">=3"
+  },
+  "peerDependenciesMeta": {
+    "@electric-sql/pglite": {
+      "optional": true
+    },
+    "vitest": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.2",
+    "@cubicecho/agent-docs": "^0.2.0",
+    "@electric-sql/pglite": "^0.5.17",
+    "@semantic-release/changelog": "^6.0.3",
+    "@semantic-release/commit-analyzer": "^13.0.1",
+    "@semantic-release/git": "^10.0.1",
+    "@semantic-release/github": "^12.0.11",
+    "@semantic-release/npm": "^13.2.0",
+    "@semantic-release/release-notes-generator": "^14.1.1",
+    "@types/node": "^24.19.4",
+    "drizzle-kit": "^1.0.0-rc.5",
+    "drizzle-orm": "^1.0.0-rc.5",
+    "postgres": "^3.4.10",
+    "semantic-release": "^25.0.9",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

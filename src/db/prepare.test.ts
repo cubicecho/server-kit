@@ -1,0 +1,181 @@
+import { PGlite } from '@electric-sql/pglite';
+import { sql } from 'drizzle-orm';
+import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
+import { drizzle } from 'drizzle-orm/postgres-js';
+import postgres from 'postgres';
+import { describe, expect, it, vi } from 'vitest';
+import { createDatabase, maintenanceTarget } from './create.ts';
+import { DatabaseBootError } from './errors.ts';
+import { prepareDatabase } from './prepare.ts';
+import { requirePostgres } from './version.ts';
+
+const FAST = { firstRetryDelayMs: 1, maxRetryDelayMs: 2, connectTimeoutMs: 50 };
+const URL = 'postgres://app:secret@db.lan:5438/app?sslmode=disable';
+/** Real servers, when there are any: CI has both. */
+const SERVER = process.env.TEST_POSTGRES_URL ?? '';
+const OLD_SERVER = process.env.TEST_OLD_POSTGRES_URL ?? '';
+
+const coded = (code: string) => Object.assign(new Error(code), { code });
+
+/** A maintenance connection that answers, or fails with `failure`. */
+function admin(failure?: unknown, version = 180_000) {
+  const client = {
+    unsafe: vi.fn(async (query: string) => {
+      if (query.includes('server_version')) {
+        return [{ number: version, name: String(version) }];
+      }
+      if (failure !== undefined) {
+        throw failure;
+      }
+      return [];
+    }),
+    end: vi.fn(async () => {}),
+  };
+  return { client, open: vi.fn((_url: string) => client) };
+}
+
+const anyServer = async () => {};
+
+/** A database that answers as the given server version, in the shape of one driver. */
+function server(number: number, { wrapped = false, extensions = [] as string[], failures = [] as unknown[] } = {}) {
+  const execute = vi.fn(async () => {
+    const failure = failures.shift();
+    if (failure !== undefined) {
+      throw failure;
+    }
+    const isVersion = execute.mock.calls.length > 0 && extensions.length === 0;
+    const rows = isVersion ? [{ number, name: String(number) }] : extensions.map((name) => ({ name, number }));
+    return wrapped ? { rows } : rows;
+  });
+  return { execute };
+}
+
+describe('maintenanceTarget', () => {
+  it('keeps the credentials, host and options, and swaps the database', () => {
+    expect(maintenanceTarget(URL)).toEqual({
+      database: 'app',
+      maintenanceUrl: 'postgres://app:secret@db.lan:5438/postgres?sslmode=disable',
+    });
+  });
+
+  it('refuses a URL that names no database', () => {
+    expect(() => maintenanceTarget('postgres://app@h')).toThrow(DatabaseBootError);
+  });
+});
+
+describe('createDatabase', () => {
+  it('creates the database through the maintenance one, and closes the connection', async () => {
+    const { client, open } = admin();
+    await expect(createDatabase('postgres://u@h/My"DB', open, anyServer)).resolves.toBe(true);
+    expect(client.unsafe).toHaveBeenCalledWith('create database "My%22DB"');
+    expect(client.end).toHaveBeenCalled();
+  });
+
+  it('counts another instance creating it first as done', async () => {
+    const { client, open } = admin(coded('42P04'));
+    await expect(createDatabase(URL, open, anyServer)).resolves.toBe(false);
+    expect(client.end).toHaveBeenCalled();
+  });
+
+  it('explains a role that may not create databases', async () => {
+    const { open } = admin(coded('42501'));
+    await expect(createDatabase(URL, open, anyServer)).rejects.toThrow(/grant the role CREATEDB/);
+  });
+});
+
+describe('requirePostgres', () => {
+  it.each([false, true])('refuses a server that is too old (rows wrapped: %s)', async (wrapped) => {
+    await expect(requirePostgres(server(170_011, { wrapped }))).rejects.toThrow(/too old: 18 or later/);
+  });
+
+  it('warns on a server newer than the app is tested on', async () => {
+    const log = vi.fn();
+    await requirePostgres(server(190_000), {}, log);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('newer than 18'));
+    log.mockClear();
+    await requirePostgres(server(190_000), { testedMajor: 19 }, log);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it('refuses a server without an extension, and names it', async () => {
+    const db = drizzlePglite({ client: new PGlite('memory://') });
+    await requirePostgres(db, { extensions: ['plpgsql'] });
+    await expect(requirePostgres(db, { extensions: ['plpgsql', 'vector'] })).rejects.toThrow(/no vector extension/);
+  });
+});
+
+describe('prepareDatabase', () => {
+  it('creates a missing database, says so, then goes on', async () => {
+    const db = server(180_000, { failures: [new Error('Failed query', { cause: coded('3D000') })] });
+    const { client, open } = admin();
+    const log = vi.fn();
+    await prepareDatabase(db, { url: URL, isProduction: false, ...FAST, log, open });
+    expect(client.unsafe).toHaveBeenCalledWith('create database "app"');
+    expect(log).toHaveBeenCalledWith('[db] created database "app"');
+  });
+
+  it('creates nothing on a server that is too old', async () => {
+    const db = server(170_000, { failures: [coded('3D000')] });
+    const { client, open } = admin(undefined, 170_000);
+    const attempt = prepareDatabase(db, { url: URL, isProduction: false, ...FAST, log: () => {}, open });
+    await expect(attempt).rejects.toThrow(/too old/);
+    expect(client.unsafe).not.toHaveBeenCalledWith(expect.stringContaining('create database'));
+    expect(client.end).toHaveBeenCalled();
+  });
+
+  it('says where it looked when nothing answers, and never the password', async () => {
+    const refused = () => coded('ECONNREFUSED');
+    const db = server(180_000, { failures: Array.from({ length: 1000 }, refused) });
+    const attempt = prepareDatabase(db, { url: URL, isProduction: false, ...FAST, log: () => {} });
+    await expect(attempt).rejects.toThrow(DatabaseBootError);
+    await expect(attempt).rejects.toThrow(/db\.lan:5438 \(ECONNREFUSED\)/);
+    await expect(attempt).rejects.not.toThrow(/secret/);
+  });
+
+  it('leaves the defaults alone for settings passed as undefined', async () => {
+    const db = server(180_000, { failures: [coded('ECONNREFUSED')] });
+    await prepareDatabase(db, { url: URL, isProduction: false, ...FAST, retryBackoffFactor: undefined, log: () => {} });
+    expect(db.execute).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe.skipIf(SERVER === '')('on a real server', () => {
+  it('creates the database and reports it ready', async () => {
+    const url = SERVER.replace(/\/[^/]*$/, `/kit_test_${process.pid}`);
+    const client = postgres(url, { max: 1 });
+    const db = drizzle({ client });
+    const log = vi.fn();
+    try {
+      await prepareDatabase(db, { url, isProduction: false, log });
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('created database'));
+      expect(await db.execute(sql`select uuidv7() as id`)).toHaveLength(1);
+      await prepareDatabase(db, { url, isProduction: false, log });
+      await expect(
+        prepareDatabase(db, { url, isProduction: false, log, extensions: ['no_such_extension'] }),
+      ).rejects.toThrow(/no no_such_extension extension/);
+    } finally {
+      await client.end();
+      const cleanup = postgres(SERVER, { max: 1 });
+      await cleanup.unsafe(`drop database if exists kit_test_${process.pid}`);
+      await cleanup.end();
+    }
+  });
+});
+
+describe.skipIf(OLD_SERVER === '')('on a real server that is too old', () => {
+  it('is refused, and nothing is created on it', async () => {
+    const url = OLD_SERVER.replace(/\/[^/]*$/, `/kit_test_${process.pid}`);
+    const client = postgres(url, { max: 1 });
+    const maintenance = postgres(OLD_SERVER, { max: 1 });
+    try {
+      await expect(prepareDatabase(drizzle({ client }), { url, isProduction: false, log: () => {} })).rejects.toThrow(
+        /too old/,
+      );
+      const made = await maintenance`select 1 from pg_database where datname = ${`kit_test_${process.pid}`}`;
+      expect(made).toHaveLength(0);
+    } finally {
+      await client.end();
+      await maintenance.end();
+    }
+  });
+});

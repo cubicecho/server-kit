@@ -1,0 +1,40 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env: { POSTGRES_PASSWORD: ci }
+        ports: ["5418:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      # The newest server that has to be refused.
+      old-postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: ci }
+        ports: ["5417:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_POSTGRES_URL: postgres://postgres:ci@127.0.0.1:5418/postgres
+      TEST_OLD_POSTGRES_URL: postgres://postgres:ci@127.0.0.1:5417/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx biome ci .
+      - run: npm run check:types
+      - run: npm test
+      - run: npm run build
+      - run: npm run llms
+      - run: npm run docs:check
+      - name: Package contents
+        run: |
+          npm pack --dry-run --ignore-scripts 2>&1 | tee pack.log
+          grep -q ' llms.txt$' pack.log && grep -q '_agents/docs/' pack.log

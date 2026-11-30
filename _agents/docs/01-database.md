@@ -1,0 +1,31 @@
+# Database boot
+
+`@cubicecho/server-kit/db` makes a Postgres database ready to migrate: it waits for the server, creates the database when it is missing, and refuses a server the app cannot run on.
+
+```ts
+import { connectionOptions, DatabaseBootError, prepareDatabase } from '@cubicecho/server-kit/db';
+import { drizzle } from 'drizzle-orm/postgres-js';
+import { migrate } from 'drizzle-orm/postgres-js/migrator';
+
+const url = process.env.DATABASE_URL ?? '';
+const isProduction = process.env.NODE_ENV === 'production';
+const db = drizzle({ connection: { url, ...connectionOptions(url, isProduction) } });
+
+try {
+  await prepareDatabase(db, { url, isProduction, extensions: ['vector'] });
+} catch (error) {
+  if (error instanceof DatabaseBootError) {
+    console.error(`[db] ${error.message}`);
+    process.exit(1);
+  }
+  throw error;
+}
+await migrate(db, { migrationsFolder: 'drizzle' });
+```
+
+- Call it before `migrate`. It checks the version and the extensions before it creates or changes anything.
+- `extensions` names what the migrations create. It asks what the server can create, so the migration still creates it.
+- A server older than `MIN_POSTGRES_MAJOR` is refused. One newer than `testedMajor` gets a warning through `log`.
+- `connectTimeoutMs`, `firstRetryDelayMs`, `maxRetryDelayMs` and `retryBackoffFactor` override `DATABASE_DEFAULTS`.
+- Any other error is the driver's own, such as a wrong password. Let it surface.
+- `requiresSsl(url)` is false for a private host and for a URL with its own `sslmode`.

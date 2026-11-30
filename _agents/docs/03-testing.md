@@ -1,0 +1,18 @@
+# Test checks
+
+`@cubicecho/server-kit/testing` registers Vitest tests that hold an app to the backend standard: its tables, and the Postgres it runs.
+
+```ts
+import { resolve } from 'node:path';
+import { checkPostgresVersion, checkSchemaConventions } from '@cubicecho/server-kit/testing';
+import * as dbSchema from '../../../../db/src/schema.ts';
+
+checkSchemaConventions(dbSchema, {
+  derived: { change_log: 'Triggers write it from the other tables.' },
+});
+checkPostgresVersion({ root: resolve(import.meta.dirname, '../../../..') });
+```
+
+- `checkSchemaConventions` checks ids, join tables, time zones and foreign-key indexes, one test per table. `derived` and `legacyIds` excuse a table from the id rule, by SQL name with the reason, and an exception nothing needs fails.
+- `checkPostgresVersion` fails unless both compose files and CI run one major, 18 or later, and PGlite is not behind it. PGlite ahead is a warning.
+- `schemaProblems` and `postgresProblems` return the findings for another runner.
