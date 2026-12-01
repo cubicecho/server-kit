@@ -1,3 +1,10 @@
+## [0.6.2](https://github.com/cubicecho/server-kit/compare/v0.6.1...v0.6.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* install postgres only where /db is used ([bdc72e1](https://github.com/cubicecho/server-kit/commit/bdc72e191c5c7f68c1cc184b6ea55b552fcc5fd2))
+
 ## [0.6.1](https://github.com/cubicecho/server-kit/compare/v0.6.0...v0.6.1) (2026-12-01)
 
 
