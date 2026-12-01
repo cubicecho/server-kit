@@ -55,6 +55,8 @@ export function authPreset({
     trustedOrigins: [new URL(appUrl).origin],
     // On Postgres this leaves the id out of the insert, so the column's uuidv7() fills it.
     advanced: { database: { generateId: 'uuid' as const } },
+    // An address nothing has verified may be changed, so a typo at setup is not the account's for good.
+    user: { changeEmail: { enabled: true, updateEmailWithoutVerification: true } },
     session: { expiresIn: sessionTtlDays * SECONDS_PER_DAY },
     onAPIError: { errorURL: `${appUrl}${{ ...AUTH_PATHS, ...paths }.login}` },
   };

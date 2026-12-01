@@ -1,6 +1,7 @@
 import { oidcPairingPlugins } from '@cubicecho/better-auth-oidc-pairing';
 import { bearer, magicLink } from 'better-auth/plugins';
 import { AUTH_DEFAULTS, AUTH_PATHS, type AuthPaths, type AuthSettings } from './defaults.ts';
+import { refuseLinkBeforeSetup, type SetupGate, setupPlugin } from './setup.ts';
 
 const SECONDS_PER_MINUTE = 60;
 /** better-auth's id for the magic-link plugin. */
@@ -29,6 +30,8 @@ export interface SignInOptions extends Partial<Pick<AuthSettings, 'magicLinkTtlM
    * @defaultValue `AUTH_PATHS`
    */
   paths?: Partial<AuthPaths>;
+  /** How an instance with no account is set up. Without it, the first account is made by whoever signs in first. */
+  setup?: SetupGate;
 }
 
 /**
@@ -41,6 +44,7 @@ function linkPlugins({
   appUrl,
   deliver,
   paths,
+  setup,
   magicLinkTtlMinutes = AUTH_DEFAULTS.magicLinkTtlMinutes,
 }: SignInOptions) {
   const { verify } = { ...AUTH_PATHS, ...paths };
@@ -52,11 +56,16 @@ function linkPlugins({
             expiresIn: magicLinkTtlMinutes * SECONDS_PER_MINUTE,
             storeToken: 'hashed',
             // Links go to the app, which spends the token over GraphQL. The REST verify route is not mounted.
-            sendMagicLink: ({ email, token }) =>
-              deliver({ email, token, url: `${appUrl}${verify}?token=${encodeURIComponent(token)}` }),
+            sendMagicLink: async ({ email, token }, request) => {
+              if (setup !== undefined && request !== undefined) {
+                await refuseLinkBeforeSetup(request.context);
+              }
+              await deliver({ email, token, url: `${appUrl}${verify}?token=${encodeURIComponent(token)}` });
+            },
           }),
         ];
-  return [bearer(), ...links];
+  const setups = setup === undefined ? [] : [setupPlugin(setup)];
+  return [bearer(), ...links, ...setups];
 }
 
 /**

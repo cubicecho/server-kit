@@ -1,71 +1,11 @@
-import { PGlite } from '@electric-sql/pglite';
 import { betterAuth } from 'better-auth';
-import { pushSchema } from 'drizzle-kit/api-postgres';
-import { boolean, pgTable, text, uuid } from 'drizzle-orm/pg-core';
-import { drizzle } from 'drizzle-orm/pglite';
-import { beforeAll, describe, expect, it } from 'vitest';
-import { id, moment, timestamps } from '../columns/index.ts';
+import { describe, expect, it } from 'vitest';
+import { accounts, createAuthDb, sessions, ssoProviders, users, verifications } from './auth-db.fixture.ts';
 import { authPreset, type MagicLink, sendsMagicLinks, signInPlugins } from './index.ts';
-
-const users = pgTable('users', {
-  id: id(),
-  name: text('name').notNull(),
-  email: text('email').notNull().unique(),
-  emailVerified: boolean('email_verified').notNull().default(false),
-  image: text('image'),
-  ...timestamps(),
-});
-const sessions = pgTable('sessions', {
-  id: id(),
-  userId: uuid('user_id').notNull(),
-  token: text('token').notNull().unique(),
-  expiresAt: moment('expires_at').notNull(),
-  ipAddress: text('ip_address'),
-  userAgent: text('user_agent'),
-  ...timestamps(),
-});
-const accounts = pgTable('accounts', {
-  id: id(),
-  userId: uuid('user_id').notNull(),
-  accountId: text('account_id').notNull(),
-  providerId: text('provider_id').notNull(),
-  accessToken: text('access_token'),
-  refreshToken: text('refresh_token'),
-  idToken: text('id_token'),
-  accessTokenExpiresAt: moment('access_token_expires_at'),
-  refreshTokenExpiresAt: moment('refresh_token_expires_at'),
-  scope: text('scope'),
-  password: text('password'),
-  ...timestamps(),
-});
-const verifications = pgTable('verifications', {
-  id: id(),
-  identifier: text('identifier').notNull(),
-  value: text('value').notNull(),
-  expiresAt: moment('expires_at').notNull(),
-  ...timestamps(),
-});
-const ssoProviders = pgTable('sso_providers', {
-  id: id(),
-  issuer: text('issuer').notNull(),
-  oidcConfig: text('oidc_config'),
-  samlConfig: text('saml_config'),
-  userId: uuid('user_id'),
-  providerId: text('provider_id').notNull().unique(),
-  organizationId: text('organization_id'),
-  domain: text('domain').notNull(),
-  domainVerified: boolean('domain_verified'),
-  name: text('name'),
-  source: text('source'),
-  registrationAccessToken: text('registration_access_token'),
-  registrationClientUri: text('registration_client_uri'),
-  createdAt: moment('created_at').defaultNow(),
-});
-const schema = { users, sessions, accounts, verifications, ssoProviders };
 
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7/;
 const APP_URL = 'https://app.example.com';
-const db = drizzle({ client: new PGlite('memory://') });
+const db = await createAuthDb();
 
 /** An instance as an app builds one, with its links captured. */
 function build(deliver: ((link: MagicLink) => Promise<void>) | undefined) {
@@ -96,13 +36,6 @@ function build(deliver: ((link: MagicLink) => Promise<void>) | undefined) {
 }
 
 describe('authPreset and signInPlugins', () => {
-  beforeAll(async () => {
-    const { sqlStatements } = await pushSchema(schema, db as never);
-    for (const statement of sqlStatements) {
-      await db.$client.exec(statement);
-    }
-  });
-
   it('keeps users and sessions in the database, under UUIDv7 ids, with a token that is not one', async () => {
     const { internalAdapter } = await build(undefined).$context;
     const user = await internalAdapter.createUser(
