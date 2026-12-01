@@ -1,3 +1,10 @@
+# [0.4.0](https://github.com/cubicecho/server-kit/compare/v0.3.0...v0.4.0) (2026-12-01)
+
+
+### Features
+
+* let a server say it has no OIDC ([5e2680f](https://github.com/cubicecho/server-kit/commit/5e2680f04d4875e8013890c5662c9004c83f3175))
+
 # [0.3.0](https://github.com/cubicecho/server-kit/compare/v0.2.0...v0.3.0) (2026-11-30)
 
 
