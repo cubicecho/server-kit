@@ -15,6 +15,7 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 - `src/db/`: making a database ready at boot. Needs the optional peer `postgres`
 - `src/graphql/`: limits, coded errors, validation and logging for Yoga
 - `src/http/`: shutdown, health, the built app and the OIDC redirects
+- `src/lock/`: making one process the only one that uses a database. Needs no peer: the app makes the connection
 - `src/mcp/`: the options and the caller an MCP door over a generated schema shares. Needs the optional peer `@cubicecho/graphql-mcp`
 - `src/testing/`: checks an app's tests call. Only `index.ts` imports Vitest
 - `src/consts.ts`: the Postgres majors
