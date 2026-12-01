@@ -20,5 +20,6 @@ const yoga = createYoga({
 - `badInput`, `notFound`, `forbidden`, `conflict`, `unauthenticated` and `rateLimited` build the errors a client reads, by `ErrorCode`. Anything else thrown is masked and logged.
 - `parseOrThrow(schema, value)` takes a zod 4 schema and throws `BAD_USER_INPUT` with its first issue.
 - `requireAuth(context)` returns `context.userId`, or throws `UNAUTHENTICATED`.
+- `graphqlLogger` prints a masked error once, with its path, its cause and the stack. A failed query is printed without its parameters or the driver's `detail`.
 - `REQUEST_ID` gives each request an id of the server's own. It is in the log line of a masked error and in the `x-request-id` response header.
 - In tests, alias `graphql` to `node_modules/graphql/index.js`: Vitest otherwise loads its two builds.
