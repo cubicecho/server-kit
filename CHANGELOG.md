@@ -1,3 +1,18 @@
+# [0.7.0](https://github.com/cubicecho/server-kit/compare/v0.6.2...v0.7.0) (2026-12-01)
+
+
+### Features
+
+* let a server install better-auth itself ([426ac34](https://github.com/cubicecho/server-kit/commit/426ac34344ba224b000cc640cf1ff053fbe3c760))
+* let a server install OIDC pairing itself ([4d62b57](https://github.com/cubicecho/server-kit/commit/4d62b573e069160034dd7ea0bfa285d2a7a36549))
+
+
+### BREAKING CHANGES
+
+* a server that uses /auth depends on better-auth itself.
+* a server that uses /auth depends on
+@cubicecho/better-auth-oidc-pairing itself.
+
 ## [0.6.2](https://github.com/cubicecho/server-kit/compare/v0.6.1...v0.6.2) (2026-12-01)
 
 
