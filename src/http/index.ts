@@ -1,5 +1,6 @@
 export { type AuthRedirectOptions, mountAuthRedirects, oidcRedirectUri, oidcSignInUrl } from './auth-redirects.ts';
 export { HTTP_DEFAULTS, type HttpSettings } from './defaults.ts';
+export { toHeaders } from './headers.ts';
 export { checkHealth, type Health } from './health.ts';
 export { drain, type ShutdownSteps, stopOnSignals } from './shutdown.ts';
 export { createStaticHandler, type StaticHandler } from './static.ts';
