@@ -35,6 +35,7 @@ const auth = betterAuth({
 ```
 
 - Set every `id` column with `id()`: the preset leaves ids to the database.
+- OIDC is on by default. A server without it says `oidc: false`, and then needs no `sso_providers` table.
 - `deliver: undefined` is an instance that cannot email. `sendsMagicLinks(auth)` says which it is.
 - `paths` moves the app's `login`, `verify` and `signedIn` pages.
 - An option after the spread replaces the preset's whole value, so `session: { … }` has to repeat `expiresIn`.

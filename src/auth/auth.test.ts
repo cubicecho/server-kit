@@ -138,4 +138,26 @@ describe('authPreset and signInPlugins', () => {
     expect(options.onAPIError.errorURL).toBe(`${APP_URL}/sign-in`);
     expect(options.trustedOrigins).toEqual([APP_URL]);
   });
+
+  it('leaves OIDC out only when it is told to, and then keeps the rest exact', async () => {
+    const options = { appUrl: APP_URL, deliver: async () => {} };
+    const without = betterAuth({
+      ...authPreset({
+        db,
+        tables: { user: users, session: sessions, account: accounts, verification: verifications },
+        secret: 'test-secret-0123456789abcdef0123456789',
+        serverUrl: 'https://api.example.com',
+        appUrl: APP_URL,
+      }),
+      plugins: [...signInPlugins({ ...options, oidc: false })],
+    });
+    expect(without.api.signInMagicLink).toBeTypeOf('function');
+    // @ts-expect-error there is no pairing without OIDC
+    expect(without.api.pairOidcProvider).toBeUndefined();
+    expect(build(undefined).api.pairOidcProvider).toBeTypeOf('function');
+    // @ts-expect-error an email is required
+    await expect(without.api.signInMagicLink({ body: {}, headers: new Headers() })).rejects.toThrow();
+    // @ts-expect-error OIDC is either set up or refused, never forgotten
+    signInPlugins.bind(null, options);
+  });
 });
