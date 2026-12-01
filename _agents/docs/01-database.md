@@ -1,6 +1,6 @@
 # Database boot
 
-`@cubicecho/server-kit/db` makes a Postgres database ready to migrate: it waits for the server, creates the database when it is missing, and refuses a server the app cannot run on.
+`@cubicecho/server-kit/db` makes a Postgres database ready to migrate: it waits for the server, creates the database when it is missing, and refuses a server the app cannot run on. It needs `postgres`, an optional peer.
 
 ```ts
 import { connectionOptions, DatabaseBootError, prepareDatabase } from '@cubicecho/server-kit/db';
