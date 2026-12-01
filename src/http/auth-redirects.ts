@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from 'express';
 import { AUTH_PATHS, type AuthPaths } from '../auth/defaults.ts';
+import { toHeaders } from './headers.ts';
 import { HttpStatus } from './status.ts';
 
 /** better-auth's routes, where Express hands them over. */
@@ -61,22 +62,6 @@ export function mountAuthRedirects(app: Express, options: AuthRedirectOptions): 
       forward(options, req, res).catch((error: unknown) => fail(options, res, error));
     });
   }
-}
-
-/**
- * Copies Express's headers into fetch `Headers`, which better-auth reads cookies from.
- *
- * @param raw - The request's headers as Node parsed them.
- * @returns The same headers, repeated ones appended.
- */
-function toHeaders(raw: Request['headers']): Headers {
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(raw)) {
-    for (const one of [value ?? []].flat()) {
-      headers.append(name, one);
-    }
-  }
-  return headers;
 }
 
 /**

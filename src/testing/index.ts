@@ -1,8 +1,11 @@
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
+import type { McpSettings } from '../mcp/defaults.ts';
+import { type ListedTool, mcpProblems } from './mcp-problems.ts';
 import { type PostgresFiles, postgresProblems } from './postgres-problems.ts';
 import { type SchemaExceptions, schemaProblems } from './schema-problems.ts';
 
+export { type ListedTool, mcpProblems } from './mcp-problems.ts';
 export { type PostgresFiles, type PostgresFindings, postgresProblems } from './postgres-problems.ts';
 export { type SchemaExceptions, schemaProblems } from './schema-problems.ts';
 
@@ -39,6 +42,21 @@ export function checkPostgresVersion(files: PostgresFiles): void {
       console.warn(`[db] ${warning}`);
     }
     expect(problems).toEqual([]);
+  });
+}
+
+/**
+ * Registers the test that an MCP listing fits the size budgets.
+ *
+ * @param listTools - Lists every tool the server offers, through a real client.
+ * @param [overrides] - Budgets that replace the defaults.
+ */
+export function checkMcpBudget(
+  listTools: () => Promise<readonly ListedTool[]>,
+  overrides: Partial<Pick<McpSettings, 'maxToolSchemaChars' | 'maxToolListChars'>> = {},
+): void {
+  it('lists MCP tools within the size budgets', async () => {
+    expect(mcpProblems(await listTools(), overrides)).toEqual([]);
   });
 }
 

@@ -43,6 +43,10 @@
       "types": "./dist/http/index.d.ts",
       "import": "./dist/http/index.js"
     },
+    "./mcp": {
+      "types": "./dist/mcp/index.d.ts",
+      "import": "./dist/mcp/index.js"
+    },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js"
@@ -68,6 +72,7 @@
   },
   "peerDependencies": {
     "@better-auth/sso": ">=1.7.28 <1.8.0",
+    "@cubicecho/graphql-mcp": "^3.1.0",
     "@electric-sql/pglite": "^0.5.0",
     "better-auth": ">=1.7.28 <1.8.0",
     "drizzle-orm": "1.0.0-rc.5",
@@ -78,6 +83,9 @@
     "vitest": "^5.0.0"
   },
   "peerDependenciesMeta": {
+    "@cubicecho/graphql-mcp": {
+      "optional": true
+    },
     "@electric-sql/pglite": {
       "optional": true
     },
@@ -89,7 +97,9 @@
     "@better-auth/sso": "^1.7.28",
     "@biomejs/biome": "^2.6.2",
     "@cubicecho/agent-docs": "^0.2.0",
+    "@cubicecho/graphql-mcp": "^3.2.0",
     "@electric-sql/pglite": "^0.5.17",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@semantic-release/changelog": "^6.0.3",
     "@semantic-release/commit-analyzer": "^13.0.1",
     "@semantic-release/git": "^10.0.1",
