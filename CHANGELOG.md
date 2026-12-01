@@ -1,3 +1,10 @@
+# [0.8.0](https://github.com/cubicecho/server-kit/compare/v0.7.0...v0.8.0) (2026-12-01)
+
+
+### Features
+
+* **auth:** set up a new instance from the app ([914f638](https://github.com/cubicecho/server-kit/commit/914f638900e4b9f61c7f4e6c093dcc79b6c76dcb))
+
 # [0.7.0](https://github.com/cubicecho/server-kit/compare/v0.6.2...v0.7.0) (2026-12-01)
 
 
