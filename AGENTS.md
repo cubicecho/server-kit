@@ -10,7 +10,7 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 
 ## Layout
 
-- `src/auth/`: the better-auth options and plugins servers share. Needs the optional peers `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing`
+- `src/auth/`: the better-auth options and plugins servers share. Needs the optional peers `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing`
 - `src/columns/`: Drizzle columns that keep to the table conventions
 - `src/db/`: making a database ready at boot. Needs the optional peer `postgres`
 - `src/graphql/`: limits, coded errors, validation and logging for Yoga
