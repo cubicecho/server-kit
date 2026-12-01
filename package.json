@@ -83,10 +83,16 @@
     "vitest": "^5.0.0"
   },
   "peerDependenciesMeta": {
+    "@better-auth/sso": {
+      "optional": true
+    },
     "@cubicecho/graphql-mcp": {
       "optional": true
     },
     "@electric-sql/pglite": {
+      "optional": true
+    },
+    "postgres": {
       "optional": true
     },
     "vitest": {

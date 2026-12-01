@@ -39,7 +39,7 @@ const auth = betterAuth({
 - `deliver: undefined` is an instance that cannot email. `sendsMagicLinks(auth)` says which it is.
 - `paths` moves the app's `login`, `verify` and `signedIn` pages.
 - An option after the spread replaces the preset's whole value, so `session: { … }` has to repeat `expiresIn`.
-- `@better-auth/sso` and `better-auth` are peers: install both in the server.
+- `@better-auth/sso` (an optional peer, which `/auth` needs) and `better-auth` are peers: install both in the server.
 
 ## Rate limiting sign-in
 

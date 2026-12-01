@@ -12,7 +12,7 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 
 - `src/auth/`: the better-auth options and plugins servers share
 - `src/columns/`: Drizzle columns that keep to the table conventions
-- `src/db/`: making a database ready at boot
+- `src/db/`: making a database ready at boot. Needs the optional peer `postgres`
 - `src/graphql/`: limits, coded errors, validation and logging for Yoga
 - `src/http/`: shutdown, health, the built app and the OIDC redirects
 - `src/mcp/`: the options and the caller an MCP door over a generated schema shares. Needs the optional peer `@cubicecho/graphql-mcp`
