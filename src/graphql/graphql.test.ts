@@ -1,3 +1,5 @@
+import { inspect } from 'node:util';
+import { DrizzleQueryError } from 'drizzle-orm';
 import { buildSchema, GraphQLError, isObjectType, parse } from 'graphql';
 import { createSchema, createYoga } from 'graphql-yoga';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -18,6 +20,15 @@ import {
 const { maxAliases, maxDepth, maxCost } = OPERATION_LIMIT_DEFAULTS;
 const ran = vi.fn();
 
+/** What a driver throws for a duplicate, as drizzle passes it on. */
+function queryError() {
+  const driver = Object.assign(new Error('duplicate key value violates unique constraint "users_email"'), {
+    code: '23505',
+    detail: 'Key (email)=(hunter2) already exists.',
+  });
+  return new DrizzleQueryError('insert into "users" values ($1)', ['x\n    at hunter2'], driver);
+}
+
 /** A server whose list is priced by its limit, as drizzle-graphql prices one. */
 function serve() {
   const schema = createSchema({
@@ -32,6 +43,8 @@ function serve() {
         list(limit: Int): [Node]
         broken: String
         refused: String
+        badQuery: String
+        wrapped: String
       }
       type Subscription {
         node: Node
@@ -46,6 +59,12 @@ function serve() {
         list: () => [],
         broken: () => {
           throw new Error('the database is on fire');
+        },
+        badQuery: () => {
+          throw queryError();
+        },
+        wrapped: () => {
+          throw new Error('could not save', { cause: queryError() });
         },
         refused: () => {
           throw badInput('Title cannot be empty.');
@@ -144,7 +163,12 @@ describe('errors', () => {
     expect(masked.id).not.toBe('chosen-by-the-caller');
     const [line] = log.mock.calls;
     expect(line?.slice(0, 2)).toEqual(['[graphql]', masked.id]);
-    expect(line).toContainEqual(expect.objectContaining({ message: 'the database is on fire' }));
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(line).toContain('broken');
+    const cause = line?.at(-1);
+    expect(cause).toBeInstanceOf(Error);
+    expect(cause).toMatchObject({ message: 'the database is on fire' });
+    expect(cause.stack).toContain('graphql.test.ts');
     log.mockClear();
     const coded = JSON.parse((await send('{ refused }')).text);
     expect(coded.errors[0]).toMatchObject({
@@ -152,6 +176,17 @@ describe('errors', () => {
       extensions: { code: 'BAD_USER_INPUT' },
     });
     expect(log).not.toHaveBeenCalled();
+  });
+
+  it.each(['badQuery', 'wrapped'])('logs %s without the values it carried', async (field) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await send(`{ ${field} }`);
+    expect(log).toHaveBeenCalledTimes(1);
+    const printed = inspect(log.mock.calls, { depth: null });
+    expect(printed).not.toContain('hunter2');
+    expect(printed).toContain('insert into "users" values ($1)');
+    expect(printed).toContain('users_email" (23505)');
+    expect(printed).toContain('graphql.test.ts');
   });
 
   it('logs nothing about an ordinary request, whatever the environment asks for', async () => {
