@@ -14,6 +14,7 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 - `src/columns/`: Drizzle columns that keep to the table conventions
 - `src/db/`: making a database ready at boot
 - `src/graphql/`: limits, coded errors, validation and logging for Yoga
+- `src/http/`: shutdown, health, the built app and the OIDC redirects
 - `src/testing/`: checks an app's tests call. Only `index.ts` imports Vitest
 - `src/consts.ts`: the Postgres majors
 - `_agents/docs/`: the pages that ship
@@ -22,7 +23,7 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 
 **Always**
 - One entry point per folder, in `exports`. An entry imports only its own peers.
-- No `process.env`, no `process.exit`, and no logging but through a `log` parameter. The app decides all three.
+- No `process.env`, no `process.exit` (`stopOnSignals` is the one exception: exiting is what it is for), and no logging but through a `log` parameter. The app decides all three.
 - A failure an operator can fix is a `DatabaseBootError` whose message says how. It never holds a credential.
 - Nothing is changed on a server before it has been checked.
 - An API change updates its page in `_agents/docs/`.

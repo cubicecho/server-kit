@@ -1,0 +1,244 @@
+import { spawn } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type IncomingHttpHeaders, type RequestListener, request, type Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import express from 'express';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { checkHealth, createStaticHandler, drain, mountAuthRedirects, oidcRedirectUri } from './index.ts';
+
+const servers: Server[] = [];
+
+async function listen(handler: RequestListener): Promise<{ server: Server; port: number }> {
+  const server = createServer(handler);
+  servers.push(server);
+  server.listen(0, '127.0.0.1');
+  await new Promise<void>((done) => server.once('listening', done));
+  const address = server.address();
+  if (address === null || typeof address === 'string') {
+    throw new Error('not listening');
+  }
+  return { server, port: address.port };
+}
+
+/** Sends a path as written: `fetch` would resolve a `..` away before it left. */
+function call(port: number, path: string, { method = 'GET', headers = {} as Record<string, string> } = {}) {
+  return new Promise<{ status: number; headers: IncomingHttpHeaders; body: string }>((settle, fail) => {
+    const outgoing = request({ host: '127.0.0.1', port, path, method, headers }, (response) => {
+      const chunks: Buffer[] = [];
+      response.on('data', (chunk: Buffer) => chunks.push(chunk));
+      response.on('end', () =>
+        settle({ status: response.statusCode ?? 0, headers: response.headers, body: Buffer.concat(chunks).toString() }),
+      );
+    });
+    outgoing.on('error', fail);
+    outgoing.end();
+  });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+afterAll(() => {
+  for (const server of servers) {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+describe('createStaticHandler', () => {
+  const INDEX = '<!doctype html><title>App</title>';
+  const SECRET = 'SECRET=hunter2';
+  let outside: string;
+  let root: string;
+  let port: number;
+
+  beforeAll(async () => {
+    outside = mkdtempSync(join(tmpdir(), 'server-kit-static-'));
+    root = join(outside, 'web');
+    mkdirSync(join(root, 'assets'), { recursive: true });
+    mkdirSync(join(outside, 'web-secrets'));
+    writeFileSync(join(root, 'index.html'), INDEX);
+    writeFileSync(join(root, 'app.css'), 'body{}');
+    writeFileSync(join(root, 'locked.txt'), 'x');
+    writeFileSync(join(root, 'assets', 'a-1.js'), 'run()');
+    writeFileSync(join(outside, 'secret.env'), SECRET);
+    writeFileSync(join(outside, 'web-secrets', 'x.txt'), SECRET);
+    ({ port } = await listen(createStaticHandler(root)));
+  });
+
+  afterAll(() => rmSync(outside, { recursive: true, force: true }));
+
+  it.each([
+    '/../secret.env',
+    '/web/../../secret.env',
+    '/..%2fsecret.env',
+    '/%2e%2e%2fsecret.env',
+    '/x/..%2f..%2fsecret.env',
+    '/../web-secrets/x.txt',
+    '/..%2fweb-secrets/x.txt',
+    '/%252e%252e%252fsecret.env',
+  ])('serves nothing above the root for %s', async (path) => {
+    expect((await call(port, path)).body).not.toContain(SECRET);
+  });
+
+  it.each(['/%E0%A4%A', '/a%00b'])('answers 400 for %s rather than throwing', async (path) => {
+    expect((await call(port, path)).status).toBe(400);
+  });
+
+  it('serves a file with its type, and the app for any other path', async () => {
+    const css = await call(port, '/app.css');
+    expect([css.status, css.headers['content-type'], css.body]).toEqual([200, 'text/css; charset=utf-8', 'body{}']);
+    expect((await call(port, '/auth/verify?token=abc')).body).toBe(INDEX);
+    expect((await call(port, '/')).body).toBe(INDEX);
+    expect((await call(port, '/assets')).body).toBe(INDEX);
+  });
+
+  it('caches a hashed file for good, and nothing else', async () => {
+    expect((await call(port, '/assets/a-1.js')).headers['cache-control']).toContain('immutable');
+    expect((await call(port, '/app.css')).headers['cache-control']).toBe('no-cache');
+    expect((await call(port, '/todos/1')).headers['cache-control']).toBe('no-cache');
+  });
+
+  it('answers 404 for a hashed file that is gone, never the app', async () => {
+    const gone = await call(port, '/assets/a-0.js');
+    expect([gone.status, gone.body]).toEqual([404, '']);
+    expect(gone.headers['cache-control']).toBeUndefined();
+  });
+
+  it('answers a HEAD with no body, and refuses any other method', async () => {
+    const head = await call(port, '/app.css', { method: 'HEAD' });
+    expect([head.status, head.body]).toEqual([200, '']);
+    const post = await call(port, '/app.css', { method: 'POST' });
+    expect([post.status, post.headers.allow]).toEqual([405, 'GET, HEAD']);
+  });
+
+  // Root reads any file, so there is nothing to refuse.
+  it.skipIf(process.getuid?.() === 0)('answers 500 for a file it cannot read, and goes on serving', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    chmodSync(join(root, 'locked.txt'), 0);
+    expect((await call(port, '/locked.txt')).status).toBe(500);
+    expect(log).toHaveBeenCalled();
+    expect((await call(port, '/app.css')).status).toBe(200);
+  });
+});
+
+describe('checkHealth', () => {
+  it('reports the version, and never why it is not ok', async () => {
+    expect(await checkHealth({ execute: async () => [] }, '1.2.3')).toEqual({ ok: true, version: '1.2.3' });
+    const log = vi.fn();
+    const down = { execute: () => Promise.reject(new Error('connect ECONNREFUSED 10.0.0.5:5432')) };
+    expect(await checkHealth(down, '1.2.3', log)).toEqual({ ok: false, version: '1.2.3' });
+    expect(log.mock.calls.flat().map(String).join()).toContain('ECONNREFUSED');
+  });
+});
+
+describe('drain', () => {
+  it('lets a request in flight finish', async () => {
+    const { server, port } = await listen((_request, response) => {
+      setTimeout(() => response.end('done'), 50);
+    });
+    const pending = call(port, '/');
+    await new Promise<void>((done) => server.once('request', () => done()));
+    await drain(server, 5);
+    expect((await pending).body).toBe('done');
+  });
+
+  it('cuts a request that outlasts it', async () => {
+    const { server, port } = await listen(() => {});
+    const pending = call(port, '/');
+    await new Promise<void>((done) => server.once('request', () => done()));
+    const isRefused = expect(pending).rejects.toThrow();
+    await drain(server, 0.05);
+    await isRefused;
+  });
+});
+
+describe('stopOnSignals, in a real process', () => {
+  /** Runs a server that stops on signals, and answers how it ended. */
+  async function run(after: string, signals: NodeJS.Signals[]) {
+    const source = `
+      import { createServer } from 'node:http';
+      import { stopOnSignals } from ${JSON.stringify(resolve(import.meta.dirname, 'shutdown.ts'))};
+      const server = createServer().listen(0, () => console.log('ready'));
+      stopOnSignals(server, { before: () => console.log('before'), after: ${after} }, { drainSeconds: 1, shutdownDeadlineSeconds: 1 });
+    `;
+    const child = spawn(process.execPath, ['--input-type=module', '--experimental-strip-types', '-e', source]);
+    let output = '';
+    const isReady = new Promise<void>((done) => {
+      child.stdout.on('data', (chunk) => {
+        output += chunk;
+        if (output.includes('ready')) {
+          done();
+        }
+      });
+    });
+    child.stderr.on('data', (chunk) => {
+      output += chunk;
+    });
+    await isReady;
+    const ended = new Promise<number | null>((done) => child.once('exit', done));
+    for (const signal of signals) {
+      child.kill(signal);
+      await new Promise((later) => setTimeout(later, 100));
+    }
+    return { code: await ended, output };
+  }
+
+  it('drains, closes in order, and exits 0', async () => {
+    const { code, output } = await run("() => console.log('after')", ['SIGTERM']);
+    expect(code).toBe(0);
+    expect(output.replace(/\s+/g, ' ')).toContain('SIGTERM: draining before after [server] stopped');
+  });
+
+  it('exits 1 when closing fails, hangs, or a second signal comes', async () => {
+    expect((await run("() => { throw new Error('no') }", ['SIGTERM'])).code).toBe(1);
+    expect((await run('() => new Promise(() => setInterval(() => {}, 1000))', ['SIGINT'])).code).toBe(1);
+    expect((await run('() => new Promise(() => setInterval(() => {}, 1000))', ['SIGTERM', 'SIGTERM'])).code).toBe(1);
+  });
+});
+
+describe('mountAuthRedirects', () => {
+  const SERVER = 'https://api.example.com';
+  const APP = 'https://app.example.com';
+
+  async function mount(handler: (request: Request) => Promise<Response>) {
+    const app = express();
+    mountAuthRedirects(app, { auth: { handler }, serverUrl: SERVER, appUrl: APP, paths: { login: '/sign-in' } });
+    app.use((_req, res) => {
+      res.send('the app');
+    });
+    return (await listen(app)).port;
+  }
+
+  it('hands both legs to better-auth on its own origin, and carries the redirect and every cookie back', async () => {
+    const seen: string[] = [];
+    const port = await mount(async (incoming) => {
+      seen.push(`${incoming.method} ${incoming.url} ${incoming.headers.get('cookie')}`);
+      const headers = new Headers({ location: 'https://id.example.com/authorize?x=1' });
+      headers.append('set-cookie', 'state=1; Path=/');
+      headers.append('set-cookie', 'other=2; Path=/');
+      return new Response(null, { status: 302, headers });
+    });
+    const answer = await call(port, '/api/auth/oidc-pairing/sign-in/oidc?a=b', { headers: { cookie: 's=1' } });
+    expect([answer.status, answer.headers.location]).toEqual([302, 'https://id.example.com/authorize?x=1']);
+    expect(answer.headers['set-cookie']).toEqual(['state=1; Path=/', 'other=2; Path=/']);
+    await call(port, '/api/auth/sso/callback/oidc?code=c');
+    await call(port, 'http://evil.example.com/api/auth/sso/callback/oidc');
+    expect(seen).toEqual([
+      `GET ${SERVER}/api/auth/oidc-pairing/sign-in/oidc?a=b s=1`,
+      `GET ${oidcRedirectUri(SERVER, 'oidc')}?code=c null`,
+      `GET ${oidcRedirectUri(SERVER, 'oidc')} null`,
+    ]);
+  });
+
+  it('sends a failure to the login page, and mounts nothing else of better-auth', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const port = await mount(async () => new Response('no', { status: 500 }));
+    const answer = await call(port, '/api/auth/sso/callback/oidc');
+    expect(answer.headers.location).toBe(`${APP}/sign-in?error=sign_in_failed`);
+    expect(log).toHaveBeenCalled();
+    expect((await call(port, '/api/auth/get-session')).body).toBe('the app');
+  });
+});
