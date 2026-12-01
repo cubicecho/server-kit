@@ -1,3 +1,10 @@
+## [0.5.1](https://github.com/cubicecho/server-kit/compare/v0.5.0...v0.5.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **graphql:** log a masked error's cause, without a query's values ([340b927](https://github.com/cubicecho/server-kit/commit/340b92724416c525a87af4e366a7426d1f7e1e0a)), closes [#7](https://github.com/cubicecho/server-kit/issues/7)
+
 # [0.5.0](https://github.com/cubicecho/server-kit/compare/v0.4.0...v0.5.0) (2026-12-01)
 
 
