@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { requiresSsl } from './ssl.ts';
+import { isPrivateHost, requiresSsl } from './ssl.ts';
 
 /**
  * The cost of getting this wrong is a container that crash-loops: demanding TLS
@@ -48,6 +48,18 @@ describe('requiresSsl', () => {
     expect(requiresSsl('postgres://u:p@db.example.com:5432/ethos')).toBe(true);
     expect(requiresSsl('postgres://u:p@203.0.113.9:5432/ethos')).toBe(true);
     expect(requiresSsl('postgres://u:p@[2001:db8::1]:5432/ethos')).toBe(true);
+  });
+
+  it.each(['fc.example.com', 'fd.example.com', 'fcdn.example.com', 'fe80.example.com', 'feb.example.com'])(
+    'is not taken in by a public name that starts like a private IPv6 address: %s',
+    (hostname) => {
+      expect(isPrivateHost(hostname)).toBe(false);
+      expect(requiresSsl(`postgres://u:p@${hostname}:5432/ethos`)).toBe(true);
+    },
+  );
+
+  it.each(['::1', 'fc00::1', 'fd12:3456::1', 'fe80::1', 'febf::1'])('knows a private IPv6 address: %s', (hostname) => {
+    expect(isPrivateHost(hostname)).toBe(true);
   });
 
   it('says no rather than throwing on a string that is not a URL', () => {
