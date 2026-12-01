@@ -1,3 +1,10 @@
+## [0.6.1](https://github.com/cubicecho/server-kit/compare/v0.6.0...v0.6.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **db:** tell a public name from a private IPv6 address ([471046e](https://github.com/cubicecho/server-kit/commit/471046e835a17757407578d6b31ae49da91c1d08))
+
 # [0.6.0](https://github.com/cubicecho/server-kit/compare/v0.5.1...v0.6.0) (2026-12-01)
 
 
