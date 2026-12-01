@@ -1,3 +1,10 @@
+# [0.6.0](https://github.com/cubicecho/server-kit/compare/v0.5.1...v0.6.0) (2026-12-01)
+
+
+### Features
+
+* the MCP door's caller, tool options and size budget ([93b7562](https://github.com/cubicecho/server-kit/commit/93b7562014410c1ebbaf7975109e1ac757e69f61))
+
 ## [0.5.1](https://github.com/cubicecho/server-kit/compare/v0.5.0...v0.5.1) (2026-12-01)
 
 
