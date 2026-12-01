@@ -72,6 +72,7 @@
   },
   "peerDependencies": {
     "@better-auth/sso": ">=1.7.28 <1.8.0",
+    "@cubicecho/better-auth-oidc-pairing": "^1.1.0",
     "@cubicecho/graphql-mcp": "^3.1.0",
     "@electric-sql/pglite": "^0.5.0",
     "better-auth": ">=1.7.28 <1.8.0",
@@ -86,10 +87,16 @@
     "@better-auth/sso": {
       "optional": true
     },
+    "@cubicecho/better-auth-oidc-pairing": {
+      "optional": true
+    },
     "@cubicecho/graphql-mcp": {
       "optional": true
     },
     "@electric-sql/pglite": {
+      "optional": true
+    },
+    "better-auth": {
       "optional": true
     },
     "postgres": {
@@ -103,6 +110,7 @@
     "@better-auth/sso": "^1.7.28",
     "@biomejs/biome": "^2.6.2",
     "@cubicecho/agent-docs": "^0.2.0",
+    "@cubicecho/better-auth-oidc-pairing": "^1.1.0",
     "@cubicecho/graphql-mcp": "^3.2.0",
     "@electric-sql/pglite": "^0.5.17",
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -127,7 +135,6 @@
     "zod": "^4.6.7"
   },
   "dependencies": {
-    "@cubicecho/better-auth-oidc-pairing": "^1.1.0",
     "@escape.tech/graphql-armor-max-aliases": "^2.6.3",
     "@escape.tech/graphql-armor-max-depth": "^2.4.3",
     "graphql-query-complexity": "^2.0.0"
