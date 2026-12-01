@@ -1,3 +1,10 @@
+# [0.5.0](https://github.com/cubicecho/server-kit/compare/v0.4.0...v0.5.0) (2026-12-01)
+
+
+### Features
+
+* shutdown, health, static files and the OIDC redirects ([b9daca7](https://github.com/cubicecho/server-kit/commit/b9daca75bd32c4d9be04bef7c6b3bc0660bf8312))
+
 # [0.4.0](https://github.com/cubicecho/server-kit/compare/v0.3.0...v0.4.0) (2026-12-01)
 
 
