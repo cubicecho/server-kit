@@ -193,7 +193,8 @@ describe('drain', () => {
 
 describe('stopOnSignals, in a real process', () => {
   /** Runs a server that stops on signals, and answers how it ended. */
-  async function run(after: string, signals: NodeJS.Signals[], log = 'undefined') {
+  // The lines go to stdout with the markers, since stdout and stderr arrive in no fixed order.
+  async function run(after: string, signals: NodeJS.Signals[], log = '(line) => console.log(line)') {
     const source = `
       import { createServer } from 'node:http';
       import { stopOnSignals } from ${JSON.stringify(resolve(import.meta.dirname, 'shutdown.ts'))};
