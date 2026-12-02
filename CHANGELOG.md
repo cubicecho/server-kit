@@ -1,3 +1,15 @@
+# [0.11.0](https://github.com/cubicecho/server-kit/compare/v0.10.0...v0.11.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* **discovery:** accept mcp-discovery 0.8 as a peer ([88c575b](https://github.com/cubicecho/server-kit/commit/88c575ba97eda97d43d1a2f3d5ef2e3d744f3722))
+
+
+### Features
+
+* **discovery:** name, list and announce a server on the LAN ([fcf9ad1](https://github.com/cubicecho/server-kit/commit/fcf9ad1bfec3793ff975a6fa6f026e20f983e0bc))
+
 # [0.10.0](https://github.com/cubicecho/server-kit/compare/v0.9.0...v0.10.0) (2026-12-02)
 
 
