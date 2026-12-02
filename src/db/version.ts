@@ -39,7 +39,7 @@ async function rowsOf(db: Queryable, query: SQL): Promise<Record<string, unknown
  * @param [needs] - What the app needs besides the minimum version.
  * @param [log] - Called with a warning when the server is newer than the app is tested on.
  * @returns Resolves once the server is known to be good enough.
- * @throws {@link DatabaseBootError} If it is too old, or lacks an extension.
+ * @throws {@link DatabaseBootError} If its version can't be read, it is too old, or it lacks an extension.
  */
 export async function requirePostgres(
   db: Queryable,
@@ -51,6 +51,13 @@ export async function requirePostgres(
     sql`select current_setting('server_version_num')::int as number, current_setting('server_version') as name`,
   );
   const major = Math.floor(Number(server?.number) / VERSION_NUM_PER_MAJOR);
+  // An answer this can't read is refused: letting it through would skip the check it is here for.
+  const isKnown = Number.isFinite(major);
+  if (isKnown === false) {
+    throw new DatabaseBootError(
+      'Could not read the Postgres server version, so it cannot be checked. Nothing was changed. Check that DATABASE_URL points at Postgres.',
+    );
+  }
   if (major < MIN_POSTGRES_MAJOR) {
     throw new DatabaseBootError(
       `Postgres ${server?.name} is too old: ${MIN_POSTGRES_MAJOR} or later is needed. Nothing was changed.`,

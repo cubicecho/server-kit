@@ -58,8 +58,22 @@ describe('maintenanceTarget', () => {
     });
   });
 
-  it('refuses a URL that names no database', () => {
-    expect(() => maintenanceTarget('postgres://app@h')).toThrow(DatabaseBootError);
+  it('refuses a URL that names no database, and says how to name one', () => {
+    expect(() => maintenanceTarget('postgres://app@h')).toThrow(/Add its name as the path/);
+  });
+
+  it('refuses a string that is not a URL without repeating it, since it holds the password', () => {
+    const unparsable = 'postgres://app:hunter2@db.lan:not-a-port/app';
+    let thrown: unknown;
+    try {
+      maintenanceTarget(unparsable);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(DatabaseBootError);
+    expect(JSON.stringify(thrown)).not.toContain('hunter2');
+    expect(String(thrown)).not.toContain('hunter2');
+    expect((thrown as Error).cause).toBeUndefined();
   });
 });
 
@@ -86,6 +100,13 @@ describe('createDatabase', () => {
 describe('requirePostgres', () => {
   it.each([false, true])('refuses a server that is too old (rows wrapped: %s)', async (wrapped) => {
     await expect(requirePostgres(server(170_011, { wrapped }))).rejects.toThrow(/too old: 18 or later/);
+  });
+
+  it.each([
+    ['no row', async () => []],
+    ['a row it cannot read', async () => [{ number: 'eighteen' }]],
+  ])('refuses a server whose version is %s, rather than letting it through', async (_name, execute) => {
+    await expect(requirePostgres({ execute })).rejects.toThrow(/Could not read the Postgres server version/);
   });
 
   it('warns on a server newer than the app is tested on', async () => {

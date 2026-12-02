@@ -1,6 +1,6 @@
 import { createDatabase, maintenanceTarget, type OpenAdmin, openAdmin } from './create.ts';
 import type { DatabaseSettings } from './defaults.ts';
-import { DatabaseBootError, errorCode } from './errors.ts';
+import { DatabaseBootError, errorCode, parseDatabaseUrl } from './errors.ts';
 import { type PostgresNeeds, requirePostgres } from './version.ts';
 import { isStillStarting, type Queryable, waitForDatabase } from './wait.ts';
 
@@ -99,9 +99,10 @@ async function waitOrCreate(db: Queryable, { url, settings, needs, log, open }: 
  * @param url - The connection string.
  * @param code - Why, as the driver put it.
  * @returns The message.
+ * @throws {@link DatabaseBootError} If the connection string is not a URL.
  */
 function unreachable(url: string, code: string | undefined): string {
-  const { hostname, port } = new URL(url);
+  const { hostname, port } = parseDatabaseUrl(url);
   return (
     `Cannot reach Postgres at ${hostname}:${port || DEFAULT_POSTGRES_PORT} (${code}). ` +
     'Check DATABASE_URL, and that the database is up and reachable from here. With a remote Docker daemon, a port ' +

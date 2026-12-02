@@ -1,7 +1,7 @@
 import { createReadStream, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
-import { HTTP_DEFAULTS } from './defaults.ts';
+import { HTTP_DEFAULTS, type HttpSettings } from './defaults.ts';
 import { HttpStatus } from './status.ts';
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
@@ -57,13 +57,18 @@ function isFileAt(path: string): boolean {
  * Serves a built single-page app, whose `index.html` answers every path that is not a file.
  *
  * @param root - The directory holding the built app.
+ * @param [overrides] - How long a browser keeps a hashed file, when not `HTTP_DEFAULTS.immutableCacheSeconds`.
  * @returns The handler.
  *
  * @remarks
  * A hashed file that is missing is a 404, never the index: a browser would keep that page under the bundle's name.
  */
-export function createStaticHandler(root: string): StaticHandler {
+export function createStaticHandler(
+  root: string,
+  overrides: Partial<Pick<HttpSettings, 'immutableCacheSeconds'>> = {},
+): StaticHandler {
   const rootDir = resolve(root);
+  const immutableCacheSeconds = overrides.immutableCacheSeconds ?? HTTP_DEFAULTS.immutableCacheSeconds;
   return (request, response) => {
     const isRead = request.method === 'GET' || request.method === 'HEAD';
     if (isRead === false) {
@@ -93,7 +98,7 @@ export function createStaticHandler(root: string): StaticHandler {
     }
     const headers = {
       'content-type': CONTENT_TYPES[extname(filePath)] ?? UNKNOWN_TYPE,
-      'cache-control': isHashed ? `public, max-age=${HTTP_DEFAULTS.immutableCacheSeconds}, immutable` : 'no-cache',
+      'cache-control': isHashed ? `public, max-age=${immutableCacheSeconds}, immutable` : 'no-cache',
       'x-content-type-options': 'nosniff',
     };
     if (request.method === 'HEAD') {

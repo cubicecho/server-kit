@@ -101,6 +101,12 @@ describe('createStaticHandler', () => {
     expect((await call(port, '/todos/1')).headers['cache-control']).toBe('no-cache');
   });
 
+  it('caches a hashed file for as long as the app says', async () => {
+    const { port: shortPort } = await listen(createStaticHandler(root, { immutableCacheSeconds: 3600 }));
+    const cached = await call(shortPort, '/assets/a-1.js');
+    expect(cached.headers['cache-control']).toBe('public, max-age=3600, immutable');
+  });
+
   it('answers 404 for a hashed file that is gone, never the app', async () => {
     const gone = await call(port, '/assets/a-0.js');
     expect([gone.status, gone.body]).toEqual([404, '']);

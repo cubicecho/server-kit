@@ -1,6 +1,6 @@
 import { oidcPairingPlugins } from '@cubicecho/better-auth-oidc-pairing';
 import { bearer, magicLink } from 'better-auth/plugins';
-import { AUTH_DEFAULTS, AUTH_PATHS, type AuthPaths, type AuthSettings } from './defaults.ts';
+import { AUTH_DEFAULTS, AUTH_PATHS, type AuthPaths, type AuthSettings, type SetupSettings } from './defaults.ts';
 import { refuseLinkBeforeSetup, type SetupGate, setupPlugin } from './setup.ts';
 
 const SECONDS_PER_MINUTE = 60;
@@ -19,7 +19,9 @@ export interface MagicLink {
 export type OidcOptions = Omit<Parameters<typeof oidcPairingPlugins>[0], 'signedInURL' | 'errorURL'>;
 
 /** What an app gives `signInPlugins`, besides OIDC. */
-export interface SignInOptions extends Partial<Pick<AuthSettings, 'magicLinkTtlMinutes'>> {
+export interface SignInOptions
+  extends Partial<Pick<AuthSettings, 'magicLinkTtlMinutes'>>,
+    Partial<Pick<SetupSettings, 'claimSeconds'>> {
   /** Where users reach the app. */
   appUrl: string;
   /** Delivers a sign-in link, or undefined on an instance that cannot email. */
@@ -46,6 +48,7 @@ function linkPlugins({
   paths,
   setup,
   magicLinkTtlMinutes = AUTH_DEFAULTS.magicLinkTtlMinutes,
+  claimSeconds,
 }: SignInOptions) {
   const { verify } = { ...AUTH_PATHS, ...paths };
   const links =
@@ -64,7 +67,7 @@ function linkPlugins({
             },
           }),
         ];
-  const setups = setup === undefined ? [] : [setupPlugin(setup)];
+  const setups = setup === undefined ? [] : [setupPlugin(setup, claimSeconds === undefined ? {} : { claimSeconds })];
   return [bearer(), ...links, ...setups];
 }
 
