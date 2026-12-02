@@ -122,11 +122,12 @@ describe('createStaticHandler', () => {
 
   // Root reads any file, so there is nothing to refuse.
   it.skipIf(process.getuid?.() === 0)('answers 500 for a file it cannot read, and goes on serving', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const log = vi.fn();
+    const { port: logged } = await listen(createStaticHandler(root, { log }));
     chmodSync(join(root, 'locked.txt'), 0);
-    expect((await call(port, '/locked.txt')).status).toBe(500);
-    expect(log).toHaveBeenCalled();
-    expect((await call(port, '/app.css')).status).toBe(200);
+    expect((await call(logged, '/locked.txt')).status).toBe(500);
+    expect(log).toHaveBeenCalledWith('[static] could not read a file:', expect.any(Error));
+    expect((await call(logged, '/app.css')).status).toBe(200);
   });
 });
 
@@ -192,12 +193,12 @@ describe('drain', () => {
 
 describe('stopOnSignals, in a real process', () => {
   /** Runs a server that stops on signals, and answers how it ended. */
-  async function run(after: string, signals: NodeJS.Signals[]) {
+  async function run(after: string, signals: NodeJS.Signals[], log = 'undefined') {
     const source = `
       import { createServer } from 'node:http';
       import { stopOnSignals } from ${JSON.stringify(resolve(import.meta.dirname, 'shutdown.ts'))};
       const server = createServer().listen(0, () => console.log('ready'));
-      stopOnSignals(server, { before: () => console.log('before'), after: ${after} }, { drainSeconds: 1, shutdownDeadlineSeconds: 1 });
+      stopOnSignals(server, { before: () => console.log('before'), after: ${after}, log: ${log} }, { drainSeconds: 1, shutdownDeadlineSeconds: 1 });
     `;
     const child = spawn(process.execPath, ['--input-type=module', '--experimental-strip-types', '-e', source]);
     let output = '';
@@ -227,6 +228,11 @@ describe('stopOnSignals, in a real process', () => {
     expect(output.replace(/\s+/g, ' ')).toContain('SIGTERM: draining before after [server] stopped');
   });
 
+  it('logs through log when given one', async () => {
+    const { output } = await run('() => undefined', ['SIGTERM'], "(line) => console.log('mine', line)");
+    expect(output).toContain('mine [server] stopped');
+  });
+
   it('exits 1 when closing fails, hangs, or a second signal comes', async () => {
     expect((await run("() => { throw new Error('no') }", ['SIGTERM'])).code).toBe(1);
     expect((await run('() => new Promise(() => setInterval(() => {}, 1000))', ['SIGINT'])).code).toBe(1);
@@ -238,9 +244,9 @@ describe('mountAuthRedirects', () => {
   const SERVER = 'https://api.example.com';
   const APP = 'https://app.example.com';
 
-  async function mount(handler: (request: Request) => Promise<Response>) {
+  async function mount(handler: (request: Request) => Promise<Response>, log?: (line: string, error: unknown) => void) {
     const app = express();
-    mountAuthRedirects(app, { auth: { handler }, serverUrl: SERVER, appUrl: APP, paths: { login: '/sign-in' } });
+    mountAuthRedirects(app, { auth: { handler }, serverUrl: SERVER, appUrl: APP, paths: { login: '/sign-in' }, log });
     app.use((_req, res) => {
       res.send('the app');
     });
@@ -269,8 +275,8 @@ describe('mountAuthRedirects', () => {
   });
 
   it('sends a failure to the login page, and mounts nothing else of better-auth', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const port = await mount(async () => new Response('no', { status: 500 }));
+    const log = vi.fn();
+    const port = await mount(async () => new Response('no', { status: 500 }), log);
     const answer = await call(port, '/api/auth/sso/callback/oidc');
     expect(answer.headers.location).toBe(`${APP}/sign-in?error=sign_in_failed`);
     expect(log).toHaveBeenCalled();

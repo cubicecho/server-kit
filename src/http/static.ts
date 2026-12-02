@@ -53,11 +53,18 @@ function isFileAt(path: string): boolean {
   return statSync(path, { throwIfNoEntry: false })?.isFile() === true;
 }
 
+/** Where the static handler's one line goes. */
+export interface StaticLog {
+  /** Told that a file could not be read. */
+  log?: (message: string, error: unknown) => void;
+}
+
 /**
  * Serves a built single-page app, whose `index.html` answers every path that is not a file.
  *
  * @param root - The directory holding the built app.
- * @param [overrides] - How long a browser keeps a hashed file, when not `HTTP_DEFAULTS.immutableCacheSeconds`.
+ * @param [overrides] - How long a browser keeps a hashed file, when not `HTTP_DEFAULTS.immutableCacheSeconds`, and
+ *   where a file that could not be read is logged (`console.error` by default).
  * @returns The handler.
  *
  * @remarks
@@ -65,8 +72,9 @@ function isFileAt(path: string): boolean {
  */
 export function createStaticHandler(
   root: string,
-  overrides: Partial<Pick<HttpSettings, 'immutableCacheSeconds'>> = {},
+  overrides: Partial<Pick<HttpSettings, 'immutableCacheSeconds'>> & StaticLog = {},
 ): StaticHandler {
+  const { log = console.error } = overrides;
   const rootDir = resolve(root);
   const immutableCacheSeconds = overrides.immutableCacheSeconds ?? HTTP_DEFAULTS.immutableCacheSeconds;
   return (request, response) => {
@@ -112,7 +120,7 @@ export function createStaticHandler(
       file.pipe(response);
     });
     file.once('error', (error) => {
-      console.error('[static] could not read a file:', error);
+      log('[static] could not read a file:', error);
       if (response.headersSent) {
         response.destroy();
         return;

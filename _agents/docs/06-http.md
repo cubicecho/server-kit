@@ -28,5 +28,6 @@ stopOnSignals(server, { before: () => scheduler.stop(), after: closeDatabase });
 - `createStaticHandler` keeps `/assets/` and `/_expo/` files for a year (`createStaticHandler(dir, { immutableCacheSeconds })` changes that), and answers 404 for one that is gone. Anything else that is not a file is `index.html`.
 - `stopOnSignals` drains, runs `after`, and exits within `shutdownDeadlineSeconds`, under Docker's 10. A second signal exits at once.
 - `cutOff` runs at the drain deadline and is awaited before the open connections are cut: end SSE streams there, so a client reads a clean end instead of a reset.
+- Each one that logs takes a `log`, and uses `console` without one: `checkHealth(db, version, log)`, `createStaticHandler(dir, { log })`, `mountAuthRedirects(app, { …, log })` and `stopOnSignals(server, { …, log })`. A failure comes as `(message, error)`, so the cause keeps its stack.
 - `oidcSignInUrl` and `oidcRedirectUri` name the two OIDC routes for a provider.
 - `toHeaders` copies Node's headers into fetch `Headers`, for a door that reads its own caller.

@@ -14,5 +14,5 @@ checkPostgresVersion({ root: resolve(import.meta.dirname, '../../../..') });
 ```
 
 - `checkSchemaConventions` checks ids, join tables, time zones and foreign-key indexes, one test per table. `derived` and `legacyIds` excuse a table from the id rule, by SQL name with the reason, and an exception nothing needs fails.
-- `checkPostgresVersion` fails unless both compose files and CI run one major, 18 or later, and PGlite is not behind it. PGlite ahead is a warning.
+- `checkPostgresVersion` fails unless both compose files and CI run one major, 18 or later, and PGlite is not behind it. PGlite ahead is a warning, printed with `console.warn` or the `log` given as its second argument.
 - `schemaProblems` and `postgresProblems` return the findings for another runner.
