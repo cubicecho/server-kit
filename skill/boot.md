@@ -1,11 +1,11 @@
 # Boot and the Express app
 
-How a server's `index.ts`, its db client and `createApp` are wired from `/db`, `/http` and `/graphql`.
+How a server's `index.ts`, its db client and `createApp` are wired from `/db`, `/http`, `/graphql` and `/lock`.
 
 **Contents:** [The db client](#the-db-client) · [index.ts: boot only](#indexts-boot-only) ·
 [http/app.ts: build the app, don't run it](#httpappts-build-the-app-dont-run-it) ·
-[graphql/handler.ts](#graphqlhandlerts) · [Shutdown](#shutdown) · [Health and static files](#health-and-static-files) ·
-[In a service](#in-a-service)
+[graphql/handler.ts](#graphqlhandlerts) · [Shutdown](#shutdown) · [One process per database](#one-process-per-database) ·
+[Health and static files](#health-and-static-files) · [In a service](#in-a-service)
 
 Paths are an app's (`server/src/`, and a `db` workspace). A service is one package with the same folders under `server/`; the `cubicecho-backend` skill's app.md and service.md have the layouts.
 
@@ -223,10 +223,40 @@ export function createGraphQLHandler(deps: ContextDeps) {
 `docker stop`, a redeploy and Ctrl-C all send a signal. Without a handler, Node ignores SIGTERM as PID 1, Docker waits its 10 s and kills it, and whatever was in flight is cut off. `stopOnSignals` stops accepting connections, lets running requests finish, closes what they used, and exits within `HTTP_DEFAULTS.shutdownDeadlineSeconds` (8). A second signal exits at once.
 
 - `before` stops starting new work (timers, queue pollers) as soon as the signal arrives. `after` closes what requests were using (MCP sessions, the pool) once the server has drained. A third argument overrides the two timings.
+- **`cutOff` ends what never finishes on its own.** An SSE subscription stays open until the client leaves, so the drain would run to its deadline and cut the socket, and the client would read a reset. `cutOff` runs at the drain deadline and is awaited before the connections are cut: end every open stream there (complete the run bus's watchers, return the pubsub iterators), so each client reads a clean end and reconnects. A server with subscriptions passes it. If it throws, the server still closes, and the error is raised after.
 - Keep the handle `app.listen` returns. It is the only way to drain.
 - The Dockerfile's `CMD` stays in exec form, `["node", "server/src/index.ts"]`, so node gets the signal. `npm start` or `sh -c` swallow it.
 - Background work that `before` stops must tolerate being cut off mid-item: its queue lives in a table, so the next boot resumes it.
 - Register it before any long boot-time work (draining a queue), so a stop during that work still shuts down cleanly.
+
+## One process per database
+
+A server that keeps what it serves in memory (a cache it never re-reads, a scheduler's timers, a run bus) is wrong the moment a second copy writes to the same database. `holdPostgresLock` from `/lock` makes it the only one: a Postgres advisory lock held on a connection of its own. A server that only answers requests from the database doesn't need it.
+
+```ts
+import { DatabaseLockError, holdPostgresLock } from '@cubicecho/server-kit/lock';
+import pg from 'pg';
+
+// A client of its own, never one from a pool, with keepAlive so a dead connection is noticed.
+const session = new pg.Client({ connectionString: databaseUrl(), keepAlive: true, keepAliveInitialDelayMillis: 10_000 });
+const releaseLock = await holdPostgresLock(session, {
+  app: '<app>',
+  // The same in every version, or two versions run side by side.
+  key: '<app>',
+  advice: 'Stop the other one first.',
+  onLost: (error) => {
+    console.error(`[db] ${error.message}`);
+    process.exit(1);
+  },
+});
+```
+
+- **Take it after `prepareDatabase` and before `migrate()`**, so two copies starting together never both migrate.
+- **`onLost` ends the process at once, writing nothing more**: another process may hold the lock by then. Run the server under something that restarts it (compose's `restart: unless-stopped`).
+- **Call it inside the same `try` as `prepareDatabase`.** `DatabaseLockError` is a `DatabaseBootError`, so that `catch` prints it as a sentence and exits. Its `code` is `DATABASE_IN_USE` or `DATABASE_LOCK_LOST`.
+- A restarted container can start before the old one has stopped, so it waits `LOCK_DEFAULTS.waitMs` (15 s) for the holder to let go, and says who holds it.
+- **Shutdown releases it last:** `after` closes the pool, then calls `releaseLock()`, so the last write is in before another process may start.
+- The lock's connection is `pg`, which the server installs; the kit needs no peer for it. After a silent network loss Postgres holds the old connection's lock until it notices, so a restart is refused until then.
 
 ## Health and static files
 

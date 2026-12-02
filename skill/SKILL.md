@@ -1,6 +1,6 @@
 ---
 name: cubicecho-server-kit
-description: How to build, update or review a cubicecho GraphQL server on @cubicecho/server-kit, the shared server code and the one set of versions — which kit entry does which job (/db prepareDatabase and connectionOptions, /columns id() moment() timestamps() singleton(), /auth authPreset signInPlugins setup gate device links throttle, /graphql ErrorCode errors parseOrThrow useOperationLimits graphqlLogger, /http stopOnSignals checkHealth createStaticHandler mountAuthRedirects, /mcp toolOptions contextFromRequest, /testing checkSchemaConventions checkPostgresVersion checkMcpBudget), how an app wires each one into createApp and index.ts, UUIDv7 ids on Postgres 18, better-auth with OIDC sign-in and provider pairing by Dynamic Client Registration, the defaults groups the kit owns, and moving an existing server onto the kit. Load it whenever you touch a cubicecho backend's boot, database, auth, SSO, errors, limits, MCP door or tests, or the kit itself.
+description: How to build, update or review a cubicecho GraphQL server on @cubicecho/server-kit, the shared server code and the one set of versions — which kit entry does which job (/db prepareDatabase and connectionOptions, /columns id() moment() timestamps() singleton(), /auth authPreset signInPlugins setup gate device links throttle, /graphql ErrorCode errors parseOrThrow useOperationLimits graphqlLogger, /http stopOnSignals with its cutOff step checkHealth createStaticHandler mountAuthRedirects, /lock holdPostgresLock, /mcp toolOptions contextFromRequest, /testing checkSchemaConventions checkPostgresVersion checkMcpBudget), how an app wires each one into createApp and index.ts, UUIDv7 ids on Postgres 18, better-auth with OIDC sign-in and provider pairing by Dynamic Client Registration, the defaults groups the kit owns, and moving an existing server onto the kit. Load it whenever you touch a cubicecho backend's boot, database, auth, SSO, errors, limits, MCP door or tests, or the kit itself.
 ---
 
 # cubicecho server kit
@@ -18,7 +18,8 @@ The kit's API reference ships in the package: `node_modules/@cubicecho/server-ki
 
 | Task | Entry | Load |
 |---|---|---|
-| `index.ts` and `createApp`: boot order, `prepareDatabase`, `/healthz`, the static handler, the body cap, the Yoga handler, shutdown | `/db`, `/http`, `/graphql` | [boot.md](boot.md) |
+| `index.ts` and `createApp`: boot order, `prepareDatabase`, `/healthz`, the static handler, the body cap, the Yoga handler, shutdown and its `cutOff` step | `/db`, `/http`, `/graphql` | [boot.md](boot.md) |
+| One process per database: `holdPostgresLock`, for a server that keeps what it serves in memory | `/lock` | [boot.md](boot.md), "One process per database" |
 | Tables: `id()`, `moment()`, `timestamps()`, `singleton()`, which rows get an id, the better-auth tables, `connectionOptions`, Postgres 18 | `/columns`, `/db` | [database.md](database.md) |
 | Sign-in: `authPreset`, `signInPlugins`, sessions, setting up a new instance, device links and recovery, better-auth served as GraphQL, the throttle, API keys, the auth secret | `/auth` | [auth.md](auth.md) |
 | OIDC sign-in and pairing a provider from a setup URL, who may pair, `mountAuthRedirects` | `/auth`, `/http` | [sso.md](sso.md), after auth.md |
@@ -36,7 +37,7 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 
 | Package | Version |
 |---|---|
-| `@cubicecho/server-kit` | ^0.8 |
+| `@cubicecho/server-kit` | ^0.9 |
 | Node | 26 |
 | Postgres / PGlite (tests) | 18 or later / ^0.5 |
 | `drizzle-orm`, `drizzle-kit` | `1.0.0-rc.5`, exact |
@@ -64,7 +65,8 @@ Each rule is stated once here; the file it names has the detail and the code.
 
 - **Code two servers need is in the kit, and a server never copies it.** Where a server needs the kit to do more, change the kit (adopting.md, "Changing the kit"). Something only one server needs stays in that server.
 - **Boot prepares Postgres before it migrates.** `prepareDatabase` waits with capped backoff, creates a missing database, and refuses a server older than 18 or missing an extension, before anything is changed. A `DatabaseBootError` is printed as a sentence; anything else keeps its stack. See boot.md.
-- **Build the app, don't run it.** `createApp(deps)` returns the Express app with no listen and no side effects. index.ts is boot only, and ends in `stopOnSignals(server, { after: closeDatabase })`. See boot.md.
+- **Build the app, don't run it.** `createApp(deps)` returns the Express app with no listen and no side effects. index.ts is boot only, and ends in `stopOnSignals(server, { after: closeDatabase })`, with `cutOff` ending any SSE streams. See boot.md.
+- **A server that keeps state in memory holds the database lock.** It takes `holdPostgresLock` before migrating, and stops at once when the lock is lost. See boot.md.
 - **Every entity has a UUIDv7 `id()`**, from Postgres's `uuidv7()`. A join table and derived data go without. A secret is never an id. `checkSchemaConventions` holds it. See database.md.
 - **People sign in with a link or a provider, never a password**, through `authPreset` and `signInPlugins`, with sessions in Postgres. better-auth's endpoints are served as GraphQL; its REST routes are not mounted. See auth.md.
 - **A new instance is set up in the app, with a code**: `SETUP_CODE`, or one the server makes up and logs once; `OPEN_SETUP=true` opts out for 15 minutes after a start. Every server also has device links and a recovery command. No link is ever logged. See auth.md.

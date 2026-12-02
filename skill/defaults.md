@@ -10,6 +10,7 @@ Every limit, timeout, size and lifetime a server uses is a member of a read-only
 |---|---|---|---|
 | `DATABASE_DEFAULTS` | connect timeout, retry backoff | `prepareDatabase`, config.ts | kit, `/db` |
 | `HTTP_DEFAULTS` | the body cap, the shutdown timings, how long hashed files are cached | app.ts, `stopOnSignals`, `createStaticHandler` | kit, `/http` |
+| `LOCK_DEFAULTS` | how long to wait for another process to let go of the lock, and how often to look | `holdPostgresLock` | kit, `/lock` |
 | `AUTH_DEFAULTS` | session and link lifetimes | `authPreset`, `signInPlugins` | kit, `/auth` |
 | `SETUP_DEFAULTS` | how long an open setup lasts, the shortest setup code | `createSetupGate`, `setupProblem` | kit, `/auth` |
 | `RATE_LIMIT_DEFAULTS` | the sign-in throttle | `createRateLimiter` | kit, `/auth` |
