@@ -13,6 +13,12 @@ export interface ShutdownSteps {
   cutOff?: () => unknown;
   /** Closes what requests were using (MCP sessions, the pool). Runs once the server has drained. */
   after?: () => unknown;
+  /**
+   * Told what the shutdown is doing, and why it failed.
+   *
+   * @defaultValue `console.warn`
+   */
+  log?: (message: string, error?: unknown) => void;
 }
 
 /**
@@ -52,12 +58,13 @@ export function drain(server: Server, drainSeconds: number, cutOff?: () => unkno
  * On SIGTERM or SIGINT: stops accepting, lets in-flight requests finish, closes, exits. A second signal exits at once.
  *
  * @param server - The listening server.
- * @param [steps] - Work to stop before the drain, streams to end at its deadline, and resources to close after it.
+ * @param [steps] - Work to stop before the drain, streams to end at its deadline, resources to close after it, and
+ *   where its lines go.
  * @param [overrides] - Settings that differ from `HTTP_DEFAULTS`.
  */
 export function stopOnSignals(
   server: Server,
-  { before, cutOff, after }: ShutdownSteps = {},
+  { before, cutOff, after, log = console.warn }: ShutdownSteps = {},
   overrides: Partial<Pick<HttpSettings, 'drainSeconds' | 'shutdownDeadlineSeconds'>> = {},
 ): void {
   const { drainSeconds, shutdownDeadlineSeconds } = { ...HTTP_DEFAULTS, ...overrides };
@@ -68,9 +75,9 @@ export function stopOnSignals(
       process.exit(1);
     }
     isStopping = true;
-    console.log(`[server] ${signal}: draining`);
+    log(`[server] ${signal}: draining`);
     setTimeout(() => {
-      console.error('[server] shutdown took too long, exiting');
+      log('[server] shutdown took too long, exiting');
       process.exit(1);
     }, shutdownDeadlineSeconds * MS_PER_SECOND).unref();
     try {
@@ -78,10 +85,10 @@ export function stopOnSignals(
       await drain(server, drainSeconds, cutOff);
       await after?.();
     } catch (error) {
-      console.error('[server] shutdown failed:', error);
+      log('[server] shutdown failed:', error);
       process.exit(1);
     }
-    console.log('[server] stopped');
+    log('[server] stopped');
     process.exit(0);
   };
 

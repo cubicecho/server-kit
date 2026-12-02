@@ -34,12 +34,13 @@ export function checkSchemaConventions(schema: Record<string, unknown>, exceptio
  * Registers the test that a repo's compose files, CI and tests agree on a Postgres major.
  *
  * @param files - Where the repo names them.
+ * @param [log] - Told what is worth a look but does not fail the test, such as PGlite ahead of the servers.
  */
-export function checkPostgresVersion(files: PostgresFiles): void {
+export function checkPostgresVersion(files: PostgresFiles, log: (message: string) => void = console.warn): void {
   it('runs one Postgres major everywhere', async () => {
     const { problems, warnings } = postgresProblems(files, await pgliteMajor());
     for (const warning of warnings) {
-      console.warn(`[db] ${warning}`);
+      log(`[db] ${warning}`);
     }
     expect(problems).toEqual([]);
   });

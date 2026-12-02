@@ -26,6 +26,12 @@ export interface AuthRedirectOptions {
    * @defaultValue `AUTH_PATHS`
    */
   paths?: Partial<Pick<AuthPaths, 'login'>>;
+  /**
+   * Told why a sign-in could not be handed to better-auth.
+   *
+   * @defaultValue `console.error`
+   */
+  log?: (message: string, error: unknown) => void;
 }
 
 /**
@@ -90,12 +96,12 @@ async function forward({ auth, serverUrl }: AuthRedirectOptions, req: Request, r
 /**
  * Sends the browser back to the login page, which says that signing in failed.
  *
- * @param options - Where the app is.
+ * @param options - Where the app is, and where the failure is logged.
  * @param res - The response.
  * @param error - What went wrong, for the log.
  */
-function fail({ appUrl, paths }: AuthRedirectOptions, res: Response, error: unknown): void {
-  console.error(`[auth] OIDC ${SIGN_IN_FAILED}:`, error);
+function fail({ appUrl, paths, log = console.error }: AuthRedirectOptions, res: Response, error: unknown): void {
+  log(`[auth] OIDC ${SIGN_IN_FAILED}:`, error);
   if (res.headersSent === false) {
     res.redirect(HttpStatus.Found, `${appUrl}${{ ...AUTH_PATHS, ...paths }.login}?error=${SIGN_IN_FAILED}`);
   }
