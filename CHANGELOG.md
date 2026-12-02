@@ -1,3 +1,10 @@
+## [0.14.2](https://github.com/cubicecho/server-kit/compare/v0.14.1...v0.14.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **testing:** give checkPostgresVersion's test 30 s ([5eb9010](https://github.com/cubicecho/server-kit/commit/5eb901037c6b3c63437ad2b77747dbe28de4240c)), closes [#34](https://github.com/cubicecho/server-kit/issues/34)
+
 ## [0.14.1](https://github.com/cubicecho/server-kit/compare/v0.14.0...v0.14.1) (2026-12-02)
 
 
