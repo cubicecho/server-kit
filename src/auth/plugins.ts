@@ -1,9 +1,10 @@
 import { oidcPairingPlugins } from '@cubicecho/better-auth-oidc-pairing';
 import { bearer, magicLink } from 'better-auth/plugins';
+import { SECONDS_PER_MINUTE } from '../consts.ts';
+import { withDefaults } from '../settings.ts';
 import { AUTH_DEFAULTS, AUTH_PATHS, type AuthPaths, type AuthSettings, type SetupSettings } from './defaults.ts';
 import { refuseLinkBeforeSetup, type SetupGate, setupPlugin } from './setup.ts';
 
-const SECONDS_PER_MINUTE = 60;
 /** better-auth's id for the magic-link plugin. */
 const MAGIC_LINK_PLUGIN_ID = 'magic-link';
 
@@ -50,7 +51,7 @@ function linkPlugins({
   magicLinkTtlMinutes = AUTH_DEFAULTS.magicLinkTtlMinutes,
   claimSeconds,
 }: SignInOptions) {
-  const { verify } = { ...AUTH_PATHS, ...paths };
+  const { verify } = withDefaults(AUTH_PATHS, paths ?? {});
   const links =
     deliver === undefined
       ? []
@@ -72,7 +73,7 @@ function linkPlugins({
 }
 
 /**
- * Those, with OIDC sign-in and pairing.
+ * The plugins every server has, with OIDC sign-in and pairing from the app.
  *
  * @param options - The app's links.
  * @param oidc - The app's OIDC options.
@@ -80,7 +81,7 @@ function linkPlugins({
  */
 function oidcPlugins(options: SignInOptions, oidc: OidcOptions) {
   const { appUrl, paths } = options;
-  const { login, signedIn } = { ...AUTH_PATHS, ...paths };
+  const { login, signedIn } = withDefaults(AUTH_PATHS, paths ?? {});
   return [
     ...linkPlugins(options),
     ...oidcPairingPlugins({ ...oidc, signedInURL: `${appUrl}${signedIn}`, errorURL: `${appUrl}${login}` }),

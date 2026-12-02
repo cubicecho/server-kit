@@ -4,6 +4,7 @@ import {
   type GraphqlServiceContext,
   type GraphqlServiceDraft,
 } from '@cubicecho/graphql-mdns-discovery';
+import { authHeaders } from './headers.ts';
 import type { DiscoveryNames } from './names.ts';
 
 /** What a server's GraphQL entry says besides its names. */
@@ -46,6 +47,7 @@ export interface GraphqlEndpointOptions {
  */
 export function graphqlEndpoint(names: DiscoveryNames, options: GraphqlEndpointOptions = {}): AdvertisedGraphqlApi {
   const { path = DEFAULT_GRAPHQL_PATH, endpoint = 'graphql', version, description, auth, fields } = options;
+  const headers = authHeaders(auth);
   return {
     path,
     service: (context) => ({
@@ -53,9 +55,7 @@ export function graphqlEndpoint(names: DiscoveryNames, options: GraphqlEndpointO
       title: names.instance,
       ...(version === undefined ? {} : { version }),
       ...(description === undefined ? {} : { description }),
-      ...(auth === undefined
-        ? {}
-        : { headers: [{ name: 'Authorization', description: auth, isRequired: true, isSecret: true }] }),
+      ...(headers === undefined ? {} : { headers }),
       ...fields?.(context),
     }),
   };

@@ -54,7 +54,8 @@ export function postgresProblems(
   }: PostgresFiles,
   tested: number,
 ): PostgresFindings {
-  const major = postgresMajors(join(root, deployed)).at(0);
+  const deployedMajors = postgresMajors(join(root, deployed));
+  const major = deployedMajors.at(0);
   if (major === undefined) {
     return { problems: [`${deployed} names no Postgres image`], warnings: [] };
   }
@@ -62,7 +63,7 @@ export function postgresProblems(
   const problems = [
     ...(major < MIN_POSTGRES_MAJOR ? [`${deployed} runs ${major}, and ${MIN_POSTGRES_MAJOR} is the minimum`] : []),
     ...(major === testedMajor ? [] : [`${deployed} runs ${major}, and boot says ${testedMajor} is tested`]),
-    ...disagreement(deployed, postgresMajors(join(root, deployed)), major),
+    ...disagreement(deployed, deployedMajors, major),
     ...disagreement(development, postgresMajors(join(root, development)), major),
     ...disagreement('CI', workflows.flatMap(postgresMajors), major),
     ...(tested < major ? [`the tests run on ${tested}, older than the ${major} that is deployed`] : []),

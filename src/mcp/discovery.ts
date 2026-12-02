@@ -4,7 +4,11 @@ import {
   createServerCard,
   TRANSPORT_STREAMABLE_HTTP,
 } from '@cubicecho/mcp-discovery';
+import { authHeaders } from '../discovery/headers.ts';
 import type { DiscoveryNames } from '../discovery/names.ts';
+
+/** Where the door is served unless told otherwise; mcp-discovery's own default, which only its `/mdns` entry exports. */
+const DEFAULT_MCP_PATH = '/mcp';
 
 /** What a server's MCP card says besides its names. */
 export interface McpEndpointOptions {
@@ -35,9 +39,8 @@ export interface McpEndpointOptions {
  * @returns The entry, for `discoveryMiddleware(() => [entry])`. Its card names the URL the request came in on.
  */
 export function mcpEndpoint(names: DiscoveryNames, options: McpEndpointOptions): AdvertisedEndpoint {
-  const { path = '/mcp', endpoint, version, description, auth } = options;
-  const headers =
-    auth === undefined ? undefined : [{ name: 'Authorization', description: auth, isRequired: true, isSecret: true }];
+  const { path = DEFAULT_MCP_PATH, endpoint, version, description, auth } = options;
+  const headers = authHeaders(auth);
   return {
     path,
     identifier: airIdentifier(names.publisher, endpoint),

@@ -1,14 +1,11 @@
 import type { SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import postgres from 'postgres';
+import { SqlState } from '../consts.ts';
 import { connectionOptions } from './connection.ts';
 import { DatabaseBootError, errorCode, parseDatabaseUrl } from './errors.ts';
 import type { Queryable } from './wait.ts';
 
-/** CREATE DATABASE lost a race with another instance doing the same. */
-const ALREADY_EXISTS = '42P04';
-/** The role may not create databases. */
-const NOT_ALLOWED = '42501';
 /** The database every server has, to connect to while the app's is missing. */
 const MAINTENANCE_DATABASE = 'postgres';
 
@@ -108,10 +105,10 @@ export async function createDatabase(
     return true;
   } catch (error) {
     const code = errorCode(error);
-    if (code === ALREADY_EXISTS) {
+    if (code === SqlState.DuplicateDatabase) {
       return false;
     }
-    if (code === NOT_ALLOWED) {
+    if (code === SqlState.InsufficientPrivilege) {
       throw new DatabaseBootError(
         `Database "${database}" does not exist, and this role may not create it. Create it, or grant the role CREATEDB.`,
         { cause: error },

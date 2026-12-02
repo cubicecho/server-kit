@@ -1,7 +1,8 @@
 import type { Server } from 'node:http';
+import { MS_PER_SECOND } from '../consts.ts';
+import { withDefaults } from '../settings.ts';
 import { HTTP_DEFAULTS, type HttpSettings } from './defaults.ts';
 
-const MS_PER_SECOND = 1000;
 /** What an orchestrator, or Ctrl-C, sends to ask for a stop. */
 const STOP_SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT'];
 
@@ -67,7 +68,7 @@ export function stopOnSignals(
   { before, cutOff, after, log = console.warn }: ShutdownSteps = {},
   overrides: Partial<Pick<HttpSettings, 'drainSeconds' | 'shutdownDeadlineSeconds'>> = {},
 ): void {
-  const { drainSeconds, shutdownDeadlineSeconds } = { ...HTTP_DEFAULTS, ...overrides };
+  const { drainSeconds, shutdownDeadlineSeconds } = withDefaults(HTTP_DEFAULTS, overrides);
   let isStopping = false;
 
   const stop = async (signal: NodeJS.Signals): Promise<void> => {

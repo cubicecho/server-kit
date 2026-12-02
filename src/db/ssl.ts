@@ -1,3 +1,5 @@
+import { hostnameOf } from '../settings.ts';
+
 /**
  * Domain suffixes reserved for, or conventionally used on, private networks.
  * `.local` is mDNS, `.home.arpa` is the RFC 8375 name for a home network, and
@@ -25,20 +27,6 @@ const PRIVATE_IPV4: readonly { first: number; low: number; high: number }[] = [
   { first: 192, low: 168, high: 168 },
   { first: 169, low: 254, high: 254 },
 ];
-
-/**
- * The URL's hostname, lowercased and without IPv6 brackets, or null when the URL does not parse.
- *
- * @param url - The connection string.
- * @returns The hostname, or null.
- */
-function hostnameOf(url: string): string | null {
-  try {
-    return new URL(url).hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Whether a host is this machine or on a private network.

@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from 'express';
 import { AUTH_PATHS, type AuthPaths } from '../auth/defaults.ts';
+import { withDefaults } from '../settings.ts';
 import { toHeaders } from './headers.ts';
 import { HttpStatus } from './status.ts';
 
@@ -103,6 +104,6 @@ async function forward({ auth, serverUrl }: AuthRedirectOptions, req: Request, r
 function fail({ appUrl, paths, log = console.error }: AuthRedirectOptions, res: Response, error: unknown): void {
   log(`[auth] OIDC ${SIGN_IN_FAILED}:`, error);
   if (res.headersSent === false) {
-    res.redirect(HttpStatus.Found, `${appUrl}${{ ...AUTH_PATHS, ...paths }.login}?error=${SIGN_IN_FAILED}`);
+    res.redirect(HttpStatus.Found, `${appUrl}${withDefaults(AUTH_PATHS, paths ?? {}).login}?error=${SIGN_IN_FAILED}`);
   }
 }

@@ -3,15 +3,13 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { AuthContext, BetterAuthPlugin } from 'better-auth';
 import { APIError, isAPIError } from 'better-auth/api';
 import { GraphQLError } from 'graphql';
+import { MS_PER_MINUTE, MS_PER_SECOND, SqlState } from '../consts.ts';
 import { errorCode } from '../db/errors.ts';
 import { isPrivateHost } from '../db/ssl.ts';
 import { ErrorCode } from '../graphql/errors.ts';
+import { hostnameOf, withDefaults } from '../settings.ts';
 import { SETUP_DEFAULTS, type SetupSettings } from './defaults.ts';
 
-const MS_PER_SECOND = 1000;
-/** Postgres's answer when a key is taken. */
-const UNIQUE_VIOLATION = '23505';
-const MS_PER_MINUTE = 60_000;
 /** Bytes in a code the server makes up, which are read out as twice as many letters and digits. */
 const GENERATED_CODE_BYTES = 10;
 /** better-auth's model names. */
@@ -106,7 +104,7 @@ export function createSetupGate(
   overrides: Partial<SetupSettings> = {},
   now: () => number = Date.now,
 ): SetupGate {
-  const { openMinutes } = { ...SETUP_DEFAULTS, ...overrides };
+  const { openMinutes } = withDefaults(SETUP_DEFAULTS, overrides);
   const chosen = code?.trim() ?? '';
   const hasChosen = chosen !== '';
   const isOpen = open && hasChosen === false;
@@ -150,18 +148,15 @@ export function setupProblem(
   { code, open, appUrl }: SetupEnvironment,
   overrides: Partial<SetupSettings> = {},
 ): string | undefined {
-  const { minCodeLength } = { ...SETUP_DEFAULTS, ...overrides };
+  const { minCodeLength } = withDefaults(SETUP_DEFAULTS, overrides);
   const chosen = code?.trim() ?? '';
   if (chosen !== '') {
     return chosen.length < minCodeLength
       ? `SETUP_CODE is shorter than ${minCodeLength} characters. Generate one with \`openssl rand -hex 16\`.`
       : undefined;
   }
-  if (open === false || appUrl === null || URL.canParse(appUrl) === false) {
-    return undefined;
-  }
-  const host = new URL(appUrl).hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  return isPrivateHost(host)
+  const host = open && appUrl !== null ? hostnameOf(appUrl) : null;
+  return host === null || isPrivateHost(host)
     ? undefined
     : `OPEN_SETUP lets anyone claim a new instance, and APP_URL (${host}) is public. Set SETUP_CODE instead.`;
 }
@@ -260,7 +255,7 @@ export async function refuseLinkBeforeSetup(context: AccountCounter): Promise<vo
  * is held as a row with a key of its own, so that two processes cannot both make one.
  */
 export function setupPlugin(gate: SetupGate, overrides: Partial<SetupSettings> = {}) {
-  const { claimSeconds } = { ...SETUP_DEFAULTS, ...overrides };
+  const { claimSeconds } = withDefaults(SETUP_DEFAULTS, overrides);
   return {
     id: 'server-kit-setup',
     init: (context: SetupContext) => {
@@ -274,13 +269,21 @@ export function setupPlugin(gate: SetupGate, overrides: Partial<SetupSettings> =
           return await internalAdapter.reserveVerificationValue(claim);
         } catch (error) {
           // It was let go just after it kept this one out, and better-auth found no row to blame.
-          if (errorCode(error) === UNIQUE_VIOLATION) {
+          if (errorCode(error) === SqlState.UniqueViolation) {
             return false;
           }
           throw error;
         }
       };
 
+      /**
+       * better-auth's hook before a user is created: lets the first account in only through setup or a provider, and
+       * takes the claim that keeps a second one out.
+       *
+       * @param _user - The user about to be created.
+       * @param [endpoint] - The endpoint creating it, or none for the server's own call.
+       * @throws A setup refusal when the account may not be made.
+       */
       const before = async (_user: unknown, endpoint?: { path?: string } | null): Promise<void> => {
         if (await hasAccount(context)) {
           // Someone else's claim finished since this one looked.

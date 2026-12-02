@@ -4,11 +4,15 @@ import { advertiseGraphql, createGraphqlAdvertiser } from '@cubicecho/graphql-md
 
 /** What one announcement is started with. */
 export interface Announcement {
+  /** The mDNS instance name. */
   name: string;
+  /** The port the server listens on. */
   port: number;
   /** Where the service is served. Each package has its own default when it is missing. */
   path?: string;
+  /** Whether the host speaks HTTPS itself. */
   tls?: boolean;
+  /** Told when the responder fails after the announcement started. */
   onError?: (error: Error) => void;
 }
 
@@ -19,6 +23,7 @@ export type Announce = (announcement: Announcement) => Promise<Advertisement>;
 export interface LanAdvertisement {
   /** The instance name, from `discoveryNames(...).instance`. */
   name: string;
+  /** The port the server listens on. */
   port: number;
   /**
    * Where the GraphQL API is served.

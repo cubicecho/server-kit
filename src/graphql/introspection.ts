@@ -62,20 +62,21 @@ export function useIntrospectionGate<TServerContext extends object = Record<stri
   options: IntrospectionGateOptions<TServerContext> = {},
 ): Plugin<object, TServerContext> {
   const { allow, suggestions = false } = options;
-  const isLetIn = new WeakSet<Request>();
+  const admitted = new WeakSet<Request>();
   return {
     onParams: async ({ params, request, context }) => {
       if (allow === undefined || INTROSPECTION.test(params.query ?? '') === false) {
         return;
       }
       if (await allow(request, context)) {
-        isLetIn.add(request);
+        admitted.add(request);
       }
     },
     onValidate: ({ context, addValidationRule }) => {
       // Yoga keys its validation cache on the rules, so a person's cached answer is never a refused caller's.
-      const request = (context as { request?: Request }).request;
-      if (request !== undefined && isLetIn.has(request)) {
+      // A WebSocket operation has no request, so it is never admitted.
+      const request: Request | undefined = context.request;
+      if (request !== undefined && admitted.has(request)) {
         return;
       }
       addValidationRule(NoSchemaIntrospectionCustomRule);
