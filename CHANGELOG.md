@@ -1,3 +1,10 @@
+## [0.8.1](https://github.com/cubicecho/server-kit/compare/v0.8.0...v0.8.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* allow postgres 4, which survives a connection dropped mid-transaction ([595fe11](https://github.com/cubicecho/server-kit/commit/595fe11d5938e2578b8ec24646a686b2faea7ed3))
+
 # [0.8.0](https://github.com/cubicecho/server-kit/compare/v0.7.0...v0.8.0) (2026-12-01)
 
 
