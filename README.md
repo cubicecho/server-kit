@@ -7,7 +7,7 @@ The server code every cubicecho GraphQL backend shares. Each server used to copy
 ## Install
 
 ```sh
-npm i @cubicecho/server-kit drizzle-orm@1.0.0-rc.5 postgres
+npm i @cubicecho/server-kit drizzle-orm@1.0.0-rc.5 postgres@4
 ```
 
 ## Quick start
