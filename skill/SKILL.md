@@ -51,7 +51,7 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 | `@cubicecho/better-auth-oidc-pairing` | ^1.1 |
 | `@cubicecho/graphql-better-auth` | ^1.1 |
 | `@cubicecho/graphql-mcp` (with `/mcp`) | ^3.1 |
-| `@cubicecho/mcp-discovery` (with `/mcp`) | ^0.7 |
+| `@cubicecho/mcp-discovery` (with `/mcp`) | ^0.8 (0.7 is still accepted) |
 | `@cubicecho/graphql-mdns-discovery` | ^1.2 |
 | `@cubicecho/discovery-core` (through both) | ^1.1, one copy |
 | `bonjour-service` (to announce or look) | ^1.4 |
