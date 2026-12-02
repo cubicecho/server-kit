@@ -1,3 +1,11 @@
+# [0.9.0](https://github.com/cubicecho/server-kit/compare/v0.8.1...v0.9.0) (2026-12-02)
+
+
+### Features
+
+* hold a database lock that tells when it is lost ([215bf78](https://github.com/cubicecho/server-kit/commit/215bf784f3ff66a56676926d18e699ce902e3de3))
+* **http:** end streams cleanly at the drain deadline with a cutOff step ([ceaeaf8](https://github.com/cubicecho/server-kit/commit/ceaeaf80788c5e06f767055cb953d33abbc234ae))
+
 ## [0.8.1](https://github.com/cubicecho/server-kit/compare/v0.8.0...v0.8.1) (2026-12-02)
 
 
