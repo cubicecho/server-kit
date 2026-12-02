@@ -29,4 +29,5 @@ checkMcpBudget(async () => (await client.listTools()).tools);
 - `contextFromRequest` takes the context factory /graphql uses, so a key or a session means the same on both doors.
 - `toolOptions` selects one level, allows an explicit null on writes only, drops filters and orders on other tables, and reads read-only and destructive hints from the create, update and delete prefixes. An option written after the spread replaces it.
 - `hints` are keyed by the MCP name (`create_task`), and `include` by the field (`Mutation.createTask`).
+- `mcpEndpoint(names, { endpoint, version, description, auth? })` is the door's AI Catalog entry and Server Card, named by `discoveryNames` from `/discovery` (09-discovery.md). It needs `@cubicecho/mcp-discovery`, an optional peer.
 - `checkMcpBudget` holds one tool to `MCP_DEFAULTS.maxToolSchemaChars` and the listing to `maxToolListChars`. List through a real client, as an agent would.

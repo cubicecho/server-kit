@@ -13,10 +13,11 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 - `src/auth/`: the better-auth options and plugins servers share. Needs the optional peers `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing`
 - `src/columns/`: Drizzle columns that keep to the table conventions
 - `src/db/`: making a database ready at boot. Needs the optional peer `postgres`
+- `src/discovery/`: the names a server advertises under, its GraphQL services entry and its LAN announcements. Needs the optional peer `@cubicecho/graphql-mdns-discovery`, and `@cubicecho/mcp-discovery` only to announce an MCP door
 - `src/graphql/`: limits, coded errors, validation and logging for Yoga
 - `src/http/`: shutdown, health, the built app and the OIDC redirects
 - `src/lock/`: making one process the only one that uses a database. Needs no peer: the app makes the connection
-- `src/mcp/`: the options and the caller an MCP door over a generated schema shares. Needs the optional peer `@cubicecho/graphql-mcp`
+- `src/mcp/`: the options, the caller and the catalog card an MCP door over a generated schema shares. Needs the optional peers `@cubicecho/graphql-mcp` and `@cubicecho/mcp-discovery`
 - `src/testing/`: checks an app's tests call. Only `index.ts` imports Vitest
 - `src/consts.ts`: the Postgres majors
 - `_agents/docs/`: the pages that ship: what each entry exports and takes

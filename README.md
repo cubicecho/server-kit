@@ -37,8 +37,8 @@ It waits for Postgres, creates the database when it is missing, and refuses a se
 
 How a server is built on the kit, written for an agent, is the Markdown in
 [`skill/`](https://github.com/cubicecho/server-kit/tree/main/skill): `SKILL.md`, which routes, and one
-file per job (boot, tables and ids, auth, SSO, errors and limits, the MCP door, defaults, tests,
-adopting the kit). It ships in the package, so `node_modules/@cubicecho/server-kit/skill/` always
+file per job (boot, tables and ids, auth, SSO, errors and limits, the MCP door, discovery, defaults,
+tests, adopting the kit). It ships in the package, so `node_modules/@cubicecho/server-kit/skill/` always
 matches the installed version. Put the directory wherever your agent reads skills and keep it whole,
 because the files link each other by relative path. No file is over 25 KB, so a skills server can hand
 each one over whole.

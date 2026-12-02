@@ -65,6 +65,7 @@ export function createMcpHandler(schema: GraphQLSchema, contextFor: ContextFacto
 - **`app.all`, not `app.post`:** clients also send GET and DELETE to the same path, and with `post` those get an Express HTML 404.
 - The same body cap as `/graphql`, never a bare `express.json()`. On plain `node:http`, parse the body yourself with the same cap.
 - Close it (`await handler.close()`) in `stopOnSignals`'s `after`, before the pool.
+- Its AI Catalog entry and Server Card are `mcpEndpoint(names, …)`, served beside the GraphQL services document (discovery.md).
 
 ## Limits on this door
 
