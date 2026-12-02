@@ -1,3 +1,10 @@
+# [0.10.0](https://github.com/cubicecho/server-kit/compare/v0.9.0...v0.10.0) (2026-12-02)
+
+
+### Features
+
+* **graphql:** gate introspection with useIntrospectionGate ([f9a2013](https://github.com/cubicecho/server-kit/commit/f9a20138dbd262d954c4539069f0120e618d76a8))
+
 # [0.9.0](https://github.com/cubicecho/server-kit/compare/v0.8.1...v0.9.0) (2026-12-02)
 
 
