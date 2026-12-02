@@ -1,3 +1,10 @@
+## [0.13.1](https://github.com/cubicecho/server-kit/compare/v0.13.0...v0.13.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **http:** log through an optional log, console by default ([0a671d1](https://github.com/cubicecho/server-kit/commit/0a671d15e29c7aebc7c8cfa6a7e207c679d30d5a))
+
 # [0.13.0](https://github.com/cubicecho/server-kit/compare/v0.12.0...v0.13.0) (2026-12-02)
 
 
