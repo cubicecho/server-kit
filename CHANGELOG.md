@@ -1,3 +1,10 @@
+## [0.11.1](https://github.com/cubicecho/server-kit/compare/v0.11.0...v0.11.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* the bugs the standards review found ([c440a40](https://github.com/cubicecho/server-kit/commit/c440a402a3b6b80ae5e7be77f87e41d2b8097dcd))
+
 # [0.11.0](https://github.com/cubicecho/server-kit/compare/v0.10.0...v0.11.0) (2026-12-02)
 
 
