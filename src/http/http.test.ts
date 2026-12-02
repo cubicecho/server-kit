@@ -153,6 +153,35 @@ describe('drain', () => {
     await drain(server, 0.05);
     await isRefused;
   });
+
+  it('lets cutOff end a stream before its connection is cut', async () => {
+    const streams = new Set<import('node:http').ServerResponse>();
+    const { server, port } = await listen((_request, response) => {
+      response.write('event: open\n\n');
+      streams.add(response);
+    });
+    const pending = call(port, '/');
+    await new Promise<void>((done) => server.once('request', () => done()));
+    await drain(server, 0.05, () => {
+      for (const stream of streams) {
+        stream.end('event: bye\n\n');
+      }
+    });
+    expect((await pending).body).toBe('event: open\n\nevent: bye\n\n');
+  });
+
+  it('closes the server even when cutOff fails, then says why', async () => {
+    const { server, port } = await listen(() => {});
+    const pending = call(port, '/').catch(() => 'cut');
+    await new Promise<void>((done) => server.once('request', () => done()));
+    await expect(
+      drain(server, 0.05, () => {
+        throw new Error('stream stuck');
+      }),
+    ).rejects.toThrow('stream stuck');
+    expect(await pending).toBe('cut');
+    expect(server.listening).toBe(false);
+  });
 });
 
 describe('stopOnSignals, in a real process', () => {
