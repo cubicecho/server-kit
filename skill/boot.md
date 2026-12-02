@@ -178,7 +178,7 @@ export function createApp({ db, auth, pubsub = createAppPubSub(), limiter = crea
 ## graphql/handler.ts
 
 ```ts
-import { graphqlLogger, REQUEST_ID, useOperationLimits } from '@cubicecho/server-kit/graphql';
+import { graphqlLogger, REQUEST_ID, useIntrospectionGate, useOperationLimits } from '@cubicecho/server-kit/graphql';
 import type { Request } from 'express';
 import { createYoga } from 'graphql-yoga';
 import { isProduction } from '../core/config.ts';
@@ -207,7 +207,8 @@ export function createGraphQLHandler(deps: ContextDeps) {
     // Masked errors are logged here with their real cause (graphql.md).
     logging: graphqlLogger,
     requestId: REQUEST_ID,
-    plugins: [useOperationLimits()],
+    // Only a person introspects in production (graphql.md, "Introspection").
+    plugins: [useOperationLimits(), ...(isProduction() ? [useIntrospectionGate<ServerContext>({ allow: isPerson(contextFor) })] : [])],
     // Express's view of the client address, which honors `trust proxy`.
     context: ({ request, req }) => contextFor(request.headers, req?.ip),
   });
@@ -217,6 +218,7 @@ export function createGraphQLHandler(deps: ContextDeps) {
 - **Every `createYoga` passes `logging: graphqlLogger` and `requestId: REQUEST_ID`.** Yoga 6 has no `YogaLogger` type, and the object of four functions Yoga 5 took now fails every request with "log.child is not a function". Yoga also trusts an incoming `x-request-id` unless told not to.
 - `createGraphQLHandler` leaves its return type to inference: Yoga's server type is long, and nothing outside app.ts names it.
 - `createContextFactory` and `Context` are in core/context.ts (auth.md, "Context").
+- `isPerson(contextFor)` is the server's own: it returns `(request, { req }) => Promise<boolean>`, reading the caller with `contextFor(request.headers, req?.ip)` and answering whether it is a person. It returns `false` for a caller the factory refuses, rather than throwing.
 
 ## Shutdown
 
@@ -281,7 +283,7 @@ export function createApp({ dist, limiter = createRateLimiter(), ...deps }: AppD
     graphiql: isProduction() === false,
     logging: graphqlLogger,
     requestId: REQUEST_ID,
-    plugins: [useOperationLimits()],
+    plugins: [useOperationLimits(), ...(isProduction() ? [useIntrospectionGate({ allow: isPerson(contextFor) })] : [])],
     context: ({ request, req }) => contextFor(request.headers, req?.ip),
   });
   const mcp = createMcpHandler(schema, contextFor);

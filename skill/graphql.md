@@ -6,7 +6,7 @@ How a server uses `/graphql`: the coded errors a client reads, the logger for th
 [Masked errors are logged, variables never are](#masked-errors-are-logged-variables-never-are) ·
 [Validation with zod 4](#validation-with-zod-4) · [Ownership in hand-written code](#ownership-in-hand-written-code) ·
 [Mapping library errors](#mapping-library-errors) · [Limits: page size, cost and depth](#limits-page-size-cost-and-depth) ·
-[Testing errors and limits](#testing-errors-and-limits)
+[Introspection](#introspection) · [Testing errors and limits](#testing-errors-and-limits)
 
 ## The contract
 
@@ -122,6 +122,25 @@ createYoga({ /* … */ plugins: [useOperationLimits()] });
 - **A hand-written list field** caps its own `limit` (`Math.min(args.limit ?? defaultPageSize, maxPageSize)`) and carries a cost hint: `extensions: { complexity: ({ args, childComplexity }) => (args.limit ?? OPERATION_LIMIT_DEFAULTS.defaultPageSize) * childComplexity }`. Without one it is priced at `defaultFieldCost`.
 - `/mcp` doesn't go through Yoga, so the plugin never sees it; mcp.md says what bounds that door.
 
+## Introspection
+
+A generated schema is every table and column the server has. In production it is not handed to whoever asks: `useIntrospectionGate` refuses `__schema` and `__type` to every request its `allow` does not let in. `__typename` stays everyone's.
+
+```ts
+plugins: [
+  useOperationLimits(),
+  // Development keeps GraphiQL and codegen open, as graphiql does.
+  ...(isProduction() ? [useIntrospectionGate<ServerContext>({ allow: isPerson })] : []),
+],
+```
+
+- **`allow(request, serverContext)` is the server's own.** Let in who builds clients against the schema: a person, by session or their own API key. Never an app's or a worker's key: those call the operations they were written for and have no use for the schema. It may be async, and is asked once per request, only for a document that names `__schema` or `__type`, so reading a caller costs nothing on ordinary traffic.
+- **A server with no people** (a service such as agent-router) leaves `allow` out, so nobody introspects in production, or lets in the one key its operators hold. Its clients are built from the schema file in the repo, not from a live server.
+- **`allow` returns false to refuse.** What it throws fails the request as the server's error, so a caller a server reads as nobody (two different keys, say) is caught there and answered `false`.
+- **It fails closed.** Every request not let in gets graphql-js's `NoSchemaIntrospectionCustomRule`: one with no query text (a persisted operation), and one over a WebSocket, which never has its parameters read. Add the rule in `onValidate` as the gate does, never with `setValidationFn`: Yoga's validation cache keys on the rules, which is what keeps a person's cached answer from a refused caller.
+- **No hints to a request not let in.** graphql-js answers `{ todoz }` with `Did you mean "todos"?`, which names fields one guess at a time. The gate takes the hint off. Only a document that could introspect is let in, so in production nobody gets hints; `suggestions: true` keeps them.
+- `/mcp` doesn't go through Yoga. Its tools are the operations it lists, and it has no introspection to gate.
+
 ## Testing errors and limits
 
 `expectError` (the `cubicecho-backend` skill's testing.md) returns `{ message, code }`. Assert on `code`, by its `ErrorCode` member; the message is incidental:
@@ -131,4 +150,4 @@ const { code } = await bob.expectError(COMPLETE_TODO, { id: aliceTodo });
 expect(code).toBe(ErrorCode.NotFound);
 ```
 
-In-process `graphql()` skips Yoga's masking and plugins. Masking, the operation limits and the body cap are tested over HTTP in `__tests__/http/app.test.ts` (testing.md), with queries built from `OPERATION_LIMIT_DEFAULTS` so a changed limit doesn't leave a test checking the old number.
+In-process `graphql()` skips Yoga's masking and plugins. Masking, the operation limits, the introspection gate and the body cap are tested over HTTP in `__tests__/http/app.test.ts` (testing.md), with queries built from `OPERATION_LIMIT_DEFAULTS` so a changed limit doesn't leave a test checking the old number.
