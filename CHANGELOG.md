@@ -1,3 +1,19 @@
+# [0.12.0](https://github.com/cubicecho/server-kit/compare/v0.11.1...v0.12.0) (2026-12-02)
+
+
+### Code Refactoring
+
+* **db:** stop exporting errorCode, requirePostgres and waitForDatabase ([e13a241](https://github.com/cubicecho/server-kit/commit/e13a241ceff2ff5e7b7800cf6887d6343e57e594))
+
+
+### BREAKING CHANGES
+
+* **db:** @cubicecho/server-kit/db no longer exports errorCode,
+requirePostgres or waitForDatabase. Call prepareDatabase, which runs
+both checks.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## [0.11.1](https://github.com/cubicecho/server-kit/compare/v0.11.0...v0.11.1) (2026-12-02)
 
 
