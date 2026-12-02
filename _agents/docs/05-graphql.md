@@ -19,6 +19,7 @@ const yoga = createYoga({
 - `useIntrospectionGate({ allow })` refuses `__schema` and `__type` to every request `allow(request, serverContext)` does not let in, and takes graphql-js's "Did you mean" hints off their errors (`suggestions: true` keeps them). `allow` may be async and is asked only for a document that could introspect. Without it, nobody introspects. Add it in production only. `__typename` is everyone's.
 - Give `buildSchema` the same page sizes: `limits: { defaultLimit: OPERATION_LIMIT_DEFAULTS.defaultPageSize, maxLimit: OPERATION_LIMIT_DEFAULTS.maxPageSize }`.
 - `badInput`, `notFound`, `forbidden`, `conflict`, `unauthenticated` and `rateLimited` build the errors a client reads, by `ErrorCode`. Anything else thrown is masked and logged.
+- `refuseField` is graphql-casl's `fallbackError`: a denied field is `FORBIDDEN` with `Not allowed to call Type.field.`. The kit doesn't import graphql-casl, so it needs no peer.
 - `parseOrThrow(schema, value)` takes a zod 4 schema and throws `BAD_USER_INPUT` with its first issue.
 - `requireAuth(context)` returns `context.userId`, or throws `UNAUTHENTICATED`.
 - `graphqlLogger` prints a masked error once, with its path, its cause and the stack. A failed query is printed without its parameters or the driver's `detail`.
