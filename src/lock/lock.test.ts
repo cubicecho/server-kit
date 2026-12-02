@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   DatabaseLockError,
   DatabaseLockErrorCode,
+  DEFAULT_LOCK_ADVICE,
   holdPostgresLock,
   type LockOptions,
   type LockSession,
@@ -101,6 +102,15 @@ describe('holdPostgresLock', () => {
       message: expect.stringMatching(/Another demo .*Postgres process 7.*Stop the other container\./),
     });
     expect(session.endCount).toBe(1);
+  });
+
+  it('says what to do when the app gives no advice, and nothing more when it gives none', async () => {
+    const plain = await hold(new FakeSession(false, true), { waitMs: 0 }).promise.catch((caught: unknown) => caught);
+    expect((plain as Error).message).toContain(DEFAULT_LOCK_ADVICE);
+    const bare = await hold(new FakeSession(false, true), { waitMs: 0, advice: '' }).promise.catch(
+      (caught: unknown) => caught,
+    );
+    expect((bare as Error).message).toMatch(/only one may\.$/);
   });
 
   it('refuses at once when told not to wait', async () => {

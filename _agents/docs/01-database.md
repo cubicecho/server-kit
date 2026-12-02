@@ -25,7 +25,8 @@ await migrate(db, { migrationsFolder: 'drizzle' });
 
 - Call it before `migrate`. It checks the version and the extensions before it creates or changes anything.
 - `extensions` names what the migrations create. It asks what the server can create, so the migration still creates it.
-- A server older than `MIN_POSTGRES_MAJOR` is refused. One newer than `testedMajor` gets a warning through `log`.
+- A server older than `MIN_POSTGRES_MAJOR` (18) is refused. One newer than `testedMajor` gets a warning through `log`; it defaults to `TESTED_POSTGRES_MAJOR`, the newest the kit is tested on.
 - `connectTimeoutMs`, `firstRetryDelayMs`, `maxRetryDelayMs` and `retryBackoffFactor` override `DATABASE_DEFAULTS`.
 - Any other error is the driver's own, such as a wrong password. Let it surface.
 - `requiresSsl(url)` is false for a private host and for a URL with its own `sslmode`.
+- `isPrivateHost(hostname)` is what it asks: true for `localhost`, a dotless name (a compose service), a private-use suffix such as `.local` or `.internal`, and a loopback, private or link-local IPv4 or IPv6 address. Pass the URL's `hostname`, lowercased and without IPv6 brackets.
