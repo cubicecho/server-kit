@@ -9,6 +9,8 @@ const STOP_SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT'];
 export interface ShutdownSteps {
   /** Stops starting new work (timers, queue pollers). Runs as soon as the signal arrives. */
   before?: () => unknown;
+  /** Ends what never finishes on its own (SSE streams) cleanly. Runs at the drain deadline, before connections are cut. */
+  cutOff?: () => unknown;
   /** Closes what requests were using (MCP sessions, the pool). Runs once the server has drained. */
   after?: () => unknown;
 }
@@ -18,15 +20,29 @@ export interface ShutdownSteps {
  *
  * @param server - The HTTP server.
  * @param drainSeconds - How long requests in flight get before their sockets are closed.
+ * @param [cutOff] - Awaited at that deadline, before the sockets are closed.
  * @returns Resolves once the server has closed.
+ * @throws What `cutOff` threw, once the server has closed anyway.
  */
-export function drain(server: Server, drainSeconds: number): Promise<void> {
-  return new Promise((resolve) => {
+export function drain(server: Server, drainSeconds: number, cutOff?: () => unknown): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let failure: { error: unknown } | null = null;
     // Subscriptions never finish on their own.
-    const cutOff = setTimeout(() => server.closeAllConnections(), drainSeconds * MS_PER_SECOND);
+    const deadline = setTimeout(async () => {
+      try {
+        await cutOff?.();
+      } catch (error) {
+        failure = { error };
+      }
+      server.closeAllConnections();
+    }, drainSeconds * MS_PER_SECOND);
     server.close(() => {
-      clearTimeout(cutOff);
-      resolve();
+      clearTimeout(deadline);
+      if (failure === null) {
+        resolve();
+        return;
+      }
+      reject(failure.error);
     });
     server.closeIdleConnections();
   });
@@ -36,12 +52,12 @@ export function drain(server: Server, drainSeconds: number): Promise<void> {
  * On SIGTERM or SIGINT: stops accepting, lets in-flight requests finish, closes, exits. A second signal exits at once.
  *
  * @param server - The listening server.
- * @param [steps] - Work to stop before the drain, and resources to close after it.
+ * @param [steps] - Work to stop before the drain, streams to end at its deadline, and resources to close after it.
  * @param [overrides] - Settings that differ from `HTTP_DEFAULTS`.
  */
 export function stopOnSignals(
   server: Server,
-  { before, after }: ShutdownSteps = {},
+  { before, cutOff, after }: ShutdownSteps = {},
   overrides: Partial<Pick<HttpSettings, 'drainSeconds' | 'shutdownDeadlineSeconds'>> = {},
 ): void {
   const { drainSeconds, shutdownDeadlineSeconds } = { ...HTTP_DEFAULTS, ...overrides };
@@ -59,7 +75,7 @@ export function stopOnSignals(
     }, shutdownDeadlineSeconds * MS_PER_SECOND).unref();
     try {
       await before?.();
-      await drain(server, drainSeconds);
+      await drain(server, drainSeconds, cutOff);
       await after?.();
     } catch (error) {
       console.error('[server] shutdown failed:', error);
