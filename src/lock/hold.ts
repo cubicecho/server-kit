@@ -3,6 +3,12 @@ import { LOCK_DEFAULTS, type LockSettings } from './defaults.ts';
 import { DatabaseLockError, DatabaseLockErrorCode } from './errors.ts';
 
 const MS_PER_SECOND = 1000;
+/**
+ * What a refusal says to do when the app gives no `advice`. A process that died without closing its connection holds
+ * the lock until Postgres notices, so waiting is part of the answer.
+ */
+export const DEFAULT_LOCK_ADVICE =
+  "Stop the other one and start this one again. If none is running, Postgres still holds a dropped connection's lock: wait a minute, or end that backend with pg_terminate_backend.";
 
 /** The connection that holds the lock: a `pg.Client` of its own, not yet open, and never one from a pool. */
 export interface LockSession {
@@ -28,9 +34,9 @@ export interface LockOptions extends Partial<LockSettings> {
    */
   onLost: (error: DatabaseLockError) => void;
   /**
-   * What to do about a lock that another process holds, added to the refusal.
+   * What to do about a lock that another process holds, added to the refusal. `''` adds nothing.
    *
-   * @defaultValue none
+   * @defaultValue `DEFAULT_LOCK_ADVICE`
    */
   advice?: string;
   /**
@@ -95,7 +101,7 @@ async function describeHolder(session: LockSession, key: ReturnType<typeof keyPa
  * the connection drops as it is taken. The driver's own error when the connection fails. It is closed either way.
  */
 export async function holdPostgresLock(session: LockSession, options: LockOptions): Promise<ReleaseLock> {
-  const { app, onLost, advice, log = console.warn } = options;
+  const { app, onLost, advice = DEFAULT_LOCK_ADVICE, log = console.warn } = options;
   const { waitMs = LOCK_DEFAULTS.waitMs, retryDelayMs = LOCK_DEFAULTS.retryDelayMs } = options;
   const key = keyParameter(options.key);
   let isHeld = false;
@@ -140,7 +146,7 @@ export async function holdPostgresLock(session: LockSession, options: LockOption
       const isOutOfTime = Date.now() + retryDelayMs > deadline;
       if (isOutOfTime) {
         const refusal = `Another ${app} is already using this database (${holder}), and only one may.`;
-        throw new DatabaseLockError(DatabaseLockErrorCode.InUse, advice ? `${refusal} ${advice}` : refusal);
+        throw new DatabaseLockError(DatabaseLockErrorCode.InUse, advice === '' ? refusal : `${refusal} ${advice}`);
       }
       if (tries === 1) {
         log(`[db] the database is in use (${holder}); waiting up to ${waitMs / MS_PER_SECOND} s for it to stop`);

@@ -82,7 +82,7 @@ await gate.as(code, () => auth.api.pairOidcProvider({ body: { setupUrl }, header
 ```
 
 - With `setup`, the first account comes from `claimInstance` or an OIDC provider's callback, and from nothing else. Until then no link is emailed.
-- One claim wins, across processes. A claim keeps others out for `SETUP_DEFAULTS.claimSeconds` (60), or `signInPlugins({ claimSeconds })`, should its process die part way. Refusals are `FORBIDDEN` or `CONFLICT` with a `SetupRefusal` as `extensions.reason`. `asSetupRefusal` turns better-auth's own error into the same.
+- One claim wins, across processes. A claim keeps others out for `SETUP_DEFAULTS.claimSeconds` (60), or `signInPlugins({ claimSeconds })`, should its process die part way. Refusals are `FORBIDDEN` or `CONFLICT` with a `SetupRefusal` as `extensions.reason`. `asSetupRefusal` turns better-auth's own error into the same, and `setupRefused(reason)` builds one for a resolver of the server's own.
 - A server for one person refuses the second account in its own `user.create.before`, which runs after the kit's.
 - `canPair` has to check that there is no account as well: `gate.isAdmitted()` only says the caller has the code.
 - A made-up code is the process's own, so run one process, or set `SETUP_CODE`.

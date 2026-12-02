@@ -17,7 +17,6 @@ try {
   release = await holdPostgresLock(session, {
     app: 'my-app',
     key: 'my-app',
-    advice: 'Stop the other one first.',
     onLost: (error) => {
       console.error(`[db] ${error.message}`);
       process.exit(1);
@@ -43,5 +42,7 @@ export async function close(): Promise<void> {
 - End the pool before `release()`, so the last write is in before another process may start.
 - `key` is a name, which Postgres hashes, or a `bigint`. It has to stay the same in every version of the app, or two versions run side by side.
 - `waitMs` (15 s) is how long to wait for a holder to stop, and `retryDelayMs` (1 s) how often to look. They override `LOCK_DEFAULTS`.
+- A `DatabaseLockError` has a `code` from `DatabaseLockErrorCode`: `DATABASE_IN_USE` when another process holds the lock, `DATABASE_LOCK_LOST` when the connection holding it dropped.
+- A refusal ends with `advice`, or with `DEFAULT_LOCK_ADVICE` (stop the other one, or wait for Postgres to drop a dead connection's lock) when there is none. `advice: ''` adds nothing.
 - Any error but a `DatabaseLockError` is the driver's own. The connection is closed either way.
 - After a silent network loss, Postgres holds the old connection's lock until it notices, so a restarted process is refused until then.
