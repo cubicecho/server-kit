@@ -24,6 +24,7 @@ Then replace the server's own copies, one concern per commit, with only that con
 | shutdown, health, static, OIDC redirect modules | `/http`: `stopOnSignals`, `checkHealth`, `createStaticHandler`, `mountAuthRedirects` | delete them (boot.md) |
 | a hand-written Yoga logger, an `x-request-id` handler | `graphqlLogger`, `REQUEST_ID` | |
 | error helpers, an error-code list, `(error as Error).message` | `ErrorCode` and the helpers, `errorMessage` | graphql.md |
+| a `fallbackError` written out for `applyPermissions` | `refuseField` | graphql.md |
 | depth or cost plugins | `useOperationLimits()`, and `limits` with `complexity: true` in buildSchema | graphql.md |
 | an introspection plugin, `NoSchemaIntrospectionCustomRule` | `useIntrospectionGate({ allow })` | graphql.md |
 | `rate-limit.ts`, `throttle.ts` | `createRateLimiter`, `throttle` | auth.md |

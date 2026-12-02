@@ -1,6 +1,6 @@
 ---
 name: cubicecho-server-kit
-description: How to build, update or review a cubicecho GraphQL server on @cubicecho/server-kit, the shared server code and the one set of versions — which kit entry does which job (/db prepareDatabase and connectionOptions, /columns id() moment() timestamps() singleton(), /auth authPreset signInPlugins setup gate device links throttle, /graphql ErrorCode errors parseOrThrow useOperationLimits useIntrospectionGate graphqlLogger, /http stopOnSignals with its cutOff step checkHealth createStaticHandler mountAuthRedirects, /lock holdPostgresLock, /mcp toolOptions contextFromRequest mcpEndpoint, /discovery discoveryNames graphqlEndpoint createLanAdvertiser, /testing checkSchemaConventions checkPostgresVersion checkMcpBudget), how an app wires each one into createApp and index.ts, UUIDv7 ids on Postgres 18, better-auth with OIDC sign-in and provider pairing by Dynamic Client Registration, the defaults groups the kit owns, and moving an existing server onto the kit. Load it whenever you touch a cubicecho backend's boot, database, auth, SSO, errors, limits, MCP door or tests, or the kit itself.
+description: How to build, update or review a cubicecho GraphQL server on @cubicecho/server-kit, the shared server code and the one set of versions — which kit entry does which job (/db prepareDatabase and connectionOptions, /columns id() moment() timestamps() singleton(), /auth authPreset signInPlugins setup gate device links throttle, /graphql ErrorCode errors parseOrThrow refuseField useOperationLimits useIntrospectionGate graphqlLogger, /http stopOnSignals with its cutOff step checkHealth createStaticHandler mountAuthRedirects, /lock holdPostgresLock, /mcp toolOptions contextFromRequest mcpEndpoint, /discovery discoveryNames graphqlEndpoint createLanAdvertiser, /testing checkSchemaConventions checkPostgresVersion checkMcpBudget), how an app wires each one into createApp and index.ts, UUIDv7 ids on Postgres 18, better-auth with OIDC sign-in and provider pairing by Dynamic Client Registration, the defaults groups the kit owns, and moving an existing server onto the kit. Load it whenever you touch a cubicecho backend's boot, database, auth, SSO, errors, limits, MCP door or tests, or the kit itself.
 ---
 
 # cubicecho server kit
@@ -50,6 +50,7 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 | `better-auth`, `@better-auth/sso`, `@better-auth/api-key` | ^1.7.28 |
 | `@cubicecho/better-auth-oidc-pairing` | ^1.1 |
 | `@cubicecho/graphql-better-auth` | ^1.1 |
+| `@vantreeseba/graphql-casl` | ^1.12 |
 | `@cubicecho/graphql-mcp` (with `/mcp`) | ^3.1 |
 | `@cubicecho/mcp-discovery` (with `/mcp`) | ^0.8 (0.7 is still accepted) |
 | `@cubicecho/graphql-mdns-discovery` | ^1.2 |
@@ -77,7 +78,7 @@ Each rule is stated once here; the file it names has the detail and the code.
 - **A new instance is set up in the app, with a code**: `SETUP_CODE`, or one the server makes up and logs once; `OPEN_SETUP=true` opts out for 15 minutes after a start. Every server also has device links and a recovery command. No link is ever logged. See auth.md.
 - **Sign-in is throttled by the kit.** Every sign-in operation calls `throttle(ctx, flow, email?)` first. `ctx.ip` is only right when `TRUST_PROXY` is. See auth.md.
 - **OIDC sign-in, with pairing from the app, is on by default.** Leaving it out is `oidc: false` with a reason. See sso.md.
-- **Codes everywhere.** A failure a client reads is a coded `GraphQLError` from the kit's helpers, a member of `ErrorCode`; everything else is masked by Yoga and logged by `graphqlLogger`. Rows the caller doesn't own are `NOT_FOUND`, never `FORBIDDEN`. Caught values are read with `errorMessage(error)`. See graphql.md.
+- **Codes everywhere.** A failure a client reads is a coded `GraphQLError` from the kit's helpers, a member of `ErrorCode`; everything else is masked by Yoga and logged by `graphqlLogger`. Rows the caller doesn't own are `NOT_FOUND`, never `FORBIDDEN`; a field a permission denies is `FORBIDDEN` through `refuseField`. Caught values are read with `errorMessage(error)`. See graphql.md.
 - **Every query is bounded**: `limits` and `complexity: true` in buildSchema, `useOperationLimits()` on every Yoga, and the `HTTP_DEFAULTS.bodyLimit` cap on `/graphql` and `/mcp`. See graphql.md and boot.md.
 - **Only who `allow` lets in introspects in production**: `useIntrospectionGate` on every Yoga, a person or nobody, never an app's key. See graphql.md.
 - **Every server can be found, and announces only when it is told to.** It serves its GraphQL services document, and its MCP catalog with `/mcp`, named by `discoveryNames`. `createLanAdvertiser` announces on the server's own switch, off unless turned on. See discovery.md.
