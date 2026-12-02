@@ -9,6 +9,12 @@ import { checkHealth, createStaticHandler, drain, mountAuthRedirects, oidcRedire
 
 const servers: Server[] = [];
 
+/**
+ * Serves a handler on a free port, closed after each test.
+ *
+ * @param handler - What answers each request.
+ * @returns The server and its port.
+ */
 async function listen(handler: RequestListener): Promise<{ server: Server; port: number }> {
   const server = createServer(handler);
   servers.push(server);
@@ -21,7 +27,16 @@ async function listen(handler: RequestListener): Promise<{ server: Server; port:
   return { server, port: address.port };
 }
 
-/** Sends a path as written: `fetch` would resolve a `..` away before it left. */
+/**
+ * Sends a path as written: `fetch` would resolve a `..` away before it left.
+ *
+ * @param port - The server's port.
+ * @param path - The path, sent as it is.
+ * @param [init] - The method and headers.
+ * @param [init.method] - The method.
+ * @param [init.headers] - The headers.
+ * @returns The status, the headers and the body.
+ */
 function call(port: number, path: string, { method = 'GET', headers = {} as Record<string, string> } = {}) {
   return new Promise<{ status: number; headers: IncomingHttpHeaders; body: string }>((settle, fail) => {
     const outgoing = request({ host: '127.0.0.1', port, path, method, headers }, (response) => {
@@ -192,8 +207,15 @@ describe('drain', () => {
 });
 
 describe('stopOnSignals, in a real process', () => {
-  /** Runs a server that stops on signals, and answers how it ended. */
-  // The lines go to stdout with the markers, since stdout and stderr arrive in no fixed order.
+  /**
+   * Runs a server that stops on signals, in a process of its own.
+   *
+   * @param after - The source of its `after` step.
+   * @param signals - What it is sent, 100 ms apart.
+   * @param [log] - The source of its `log`. Its lines go to stdout with the markers, since stdout and stderr arrive in
+   *   no fixed order.
+   * @returns Its exit code, and stdout and stderr together.
+   */
   async function run(after: string, signals: NodeJS.Signals[], log = '(line) => console.log(line)') {
     const source = `
       import { createServer } from 'node:http';
@@ -245,6 +267,13 @@ describe('mountAuthRedirects', () => {
   const SERVER = 'https://api.example.com';
   const APP = 'https://app.example.com';
 
+  /**
+   * Serves the redirects in front of an app that answers everything else.
+   *
+   * @param handler - better-auth's handler.
+   * @param [log] - Told why a sign-in failed.
+   * @returns The port.
+   */
   async function mount(handler: (request: Request) => Promise<Response>, log?: (line: string, error: unknown) => void) {
     const app = express();
     mountAuthRedirects(app, { auth: { handler }, serverUrl: SERVER, appUrl: APP, paths: { login: '/sign-in' }, log });

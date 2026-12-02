@@ -6,7 +6,14 @@ import { postgresProblems } from './postgres-problems.ts';
 
 const roots: string[] = [];
 
-/** A repository whose three files name the given images. */
+/**
+ * A repository whose three files name the given images, removed after each test.
+ *
+ * @param deployed - The image the deployed compose file runs.
+ * @param [development] - The image the development compose file runs.
+ * @param [ci] - The image CI runs.
+ * @returns Its root.
+ */
 function repo(deployed: string, development = deployed, ci = deployed): string {
   const root = mkdtempSync(join(tmpdir(), 'server-kit-'));
   roots.push(root);

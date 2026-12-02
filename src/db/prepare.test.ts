@@ -3,8 +3,9 @@ import { sql } from 'drizzle-orm';
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDatabase, maintenanceTarget } from './create.ts';
+import { coded } from './errors.fixture.ts';
 import { DatabaseBootError } from './errors.ts';
 import { prepareDatabase } from './prepare.ts';
 import { requirePostgres } from './version.ts';
@@ -14,10 +15,16 @@ const URL = 'postgres://app:secret@db.lan:5438/app?sslmode=disable';
 /** Real servers, when there are any: CI has both. */
 const SERVER = process.env.TEST_POSTGRES_URL ?? '';
 const OLD_SERVER = process.env.TEST_OLD_POSTGRES_URL ?? '';
+/** How long PGlite may take to start while every other test file runs. */
+const PGLITE_START_MS = 30_000;
 
-const coded = (code: string) => Object.assign(new Error(code), { code });
-
-/** A maintenance connection that answers, or fails with `failure`. */
+/**
+ * A maintenance connection that answers, or fails with `failure`.
+ *
+ * @param [failure] - What every statement but the version query throws.
+ * @param [version] - The server version it reports.
+ * @returns The client and the function that opens it.
+ */
 function admin(failure?: unknown, version = 180_000) {
   const client = {
     unsafe: vi.fn(async (query: string) => {
@@ -34,9 +41,19 @@ function admin(failure?: unknown, version = 180_000) {
   return { client, open: vi.fn((_url: string) => client) };
 }
 
+/** A version check that lets any server through. */
 const anyServer = async () => {};
 
-/** A database that answers as the given server version, in the shape of one driver. */
+/**
+ * A database that answers as the given server version, in the shape of one driver.
+ *
+ * @param number - The version, as `server_version_num`.
+ * @param [shape] - Whether rows come wrapped, the extensions it has, and the failures it throws first.
+ * @param [shape.wrapped] - Whether rows come as `{ rows }`, as pg's driver gives them.
+ * @param [shape.extensions] - The extensions it has.
+ * @param [shape.failures] - What it throws, in turn, before it answers.
+ * @returns The database.
+ */
 function server(number: number, { wrapped = false, extensions = [] as string[], failures = [] as unknown[] } = {}) {
   const execute = vi.fn(async () => {
     const failure = failures.shift();
@@ -118,10 +135,19 @@ describe('requirePostgres', () => {
     expect(log).not.toHaveBeenCalled();
   });
 
-  it('refuses a server without an extension, and names it', async () => {
-    const db = drizzlePglite({ client: new PGlite('memory://') });
-    await requirePostgres(db, { extensions: ['plpgsql'] });
-    await expect(requirePostgres(db, { extensions: ['plpgsql', 'vector'] })).rejects.toThrow(/no vector extension/);
+  describe('on PGlite', () => {
+    // Started before the test, since starting it outlasted the test timeout in a full run.
+    let client: PGlite;
+    beforeAll(async () => {
+      client = await PGlite.create('memory://');
+    }, PGLITE_START_MS);
+    afterAll(() => client.close());
+
+    it('refuses a server without an extension, and names it', async () => {
+      const db = drizzlePglite({ client });
+      await requirePostgres(db, { extensions: ['plpgsql'] });
+      await expect(requirePostgres(db, { extensions: ['plpgsql', 'vector'] })).rejects.toThrow(/no vector extension/);
+    });
   });
 });
 

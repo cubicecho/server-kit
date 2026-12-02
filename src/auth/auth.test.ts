@@ -7,7 +7,12 @@ const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7/;
 const APP_URL = 'https://app.example.com';
 const db = await createAuthDb();
 
-/** An instance as an app builds one, with its links captured. */
+/**
+ * An instance as an app builds one.
+ *
+ * @param deliver - Where its sign-in links go, or undefined for none.
+ * @returns The better-auth instance.
+ */
 function build(deliver: ((link: MagicLink) => Promise<void>) | undefined) {
   return betterAuth({
     ...authPreset({

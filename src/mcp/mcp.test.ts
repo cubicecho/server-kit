@@ -80,7 +80,12 @@ describe('the MCP helpers, through a real client', () => {
     server.close();
   });
 
-  /** Reads one listed tool. */
+  /**
+   * Reads one listed tool.
+   *
+   * @param name - The tool's name.
+   * @returns The tool as the listing has it.
+   */
   async function tool(name: string) {
     const { tools } = await client.listTools();
     const found = tools.find((one) => one.name === name);

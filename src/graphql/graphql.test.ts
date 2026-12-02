@@ -20,7 +20,11 @@ import {
 const { maxAliases, maxDepth, maxCost } = OPERATION_LIMIT_DEFAULTS;
 const ran = vi.fn();
 
-/** What a driver throws for a duplicate, as drizzle passes it on. */
+/**
+ * What a driver throws for a duplicate, as drizzle passes it on.
+ *
+ * @returns The error, with a secret in its detail and parameters.
+ */
 function queryError() {
   const driver = Object.assign(new Error('duplicate key value violates unique constraint "users_email"'), {
     code: '23505',
@@ -29,7 +33,11 @@ function queryError() {
   return new DrizzleQueryError('insert into "users" values ($1)', ['x\n    at hunter2'], driver);
 }
 
-/** A server whose list is priced by its limit, as drizzle-graphql prices one. */
+/**
+ * A server whose list is priced by its limit, as drizzle-graphql prices one.
+ *
+ * @returns The Yoga instance.
+ */
 function serve() {
   const schema = createSchema({
     typeDefs: /* GraphQL */ `
@@ -93,7 +101,13 @@ function serve() {
   return createYoga({ schema, logging: graphqlLogger, requestId: REQUEST_ID, plugins: [useOperationLimits()] });
 }
 
-/** Sends one operation over HTTP. */
+/**
+ * Sends one operation over HTTP.
+ *
+ * @param query - The operation.
+ * @param [headers] - Headers besides the content type.
+ * @returns The status, the body as text, and the request id.
+ */
 async function send(query: string, headers: Record<string, string> = {}) {
   const response = await serve().fetch('http://test/graphql', {
     method: 'POST',
@@ -103,6 +117,12 @@ async function send(query: string, headers: Record<string, string> = {}) {
   return { status: response.status, text: await response.text(), id: response.headers.get('x-request-id') };
 }
 
+/**
+ * A selection that many levels deep.
+ *
+ * @param levels - The depth, counting the operation.
+ * @returns The selection's text.
+ */
 const nested = (levels: number) => `${'next { '.repeat(levels - 2)}id ${'} '.repeat(levels - 2)}`;
 
 afterEach(() => {
