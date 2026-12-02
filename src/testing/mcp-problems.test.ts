@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { checkMcpBudget, mcpProblems } from './index.ts';
 
+/**
+ * A listed tool of about a given size.
+ *
+ * @param name - Its name.
+ * @param size - How long its description is.
+ * @returns The tool.
+ */
 const tool = (name: string, size: number) => ({ name, description: 'x'.repeat(size) });
 
 describe('mcpProblems', () => {

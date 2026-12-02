@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
+import { coded } from './errors.fixture.ts';
 import { errorCode } from './errors.ts';
 import { waitForDatabase } from './wait.ts';
 
 const FAST = { firstRetryDelayMs: 1, maxRetryDelayMs: 2, connectTimeoutMs: 1000 };
 
-const coded = (code: string) => Object.assign(new Error(code), { code });
-
-/** A database that fails with each failure in turn, then answers. */
+/**
+ * A database that fails with each failure in turn, then answers.
+ *
+ * @param failures - What it throws, in turn.
+ * @returns The database.
+ */
 function flaky(failures: unknown[]) {
   const execute = vi.fn(async () => {
     const failure = failures.shift();

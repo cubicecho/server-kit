@@ -5,6 +5,9 @@ import { type ListedTool, mcpProblems } from './mcp-problems.ts';
 import { type PostgresFiles, postgresProblems } from './postgres-problems.ts';
 import { type SchemaExceptions, schemaProblems } from './schema-problems.ts';
 
+/** How long the version check may take, PGlite's start included, while the app's other test files run. */
+const POSTGRES_CHECK_MS = 30_000;
+
 export { type ListedTool, mcpProblems } from './mcp-problems.ts';
 export { type PostgresFiles, type PostgresFindings, postgresProblems } from './postgres-problems.ts';
 export { type SchemaExceptions, schemaProblems } from './schema-problems.ts';
@@ -37,13 +40,17 @@ export function checkSchemaConventions(schema: Record<string, unknown>, exceptio
  * @param [log] - Told what is worth a look but does not fail the test, such as PGlite ahead of the servers.
  */
 export function checkPostgresVersion(files: PostgresFiles, log: (message: string) => void = console.warn): void {
-  it('runs one Postgres major everywhere', async () => {
-    const { problems, warnings } = postgresProblems(files, await pgliteMajor());
-    for (const warning of warnings) {
-      log(`[db] ${warning}`);
-    }
-    expect(problems).toEqual([]);
-  });
+  it(
+    'runs one Postgres major everywhere',
+    async () => {
+      const { problems, warnings } = postgresProblems(files, await pgliteMajor());
+      for (const warning of warnings) {
+        log(`[db] ${warning}`);
+      }
+      expect(problems).toEqual([]);
+    },
+    POSTGRES_CHECK_MS,
+  );
 }
 
 /**

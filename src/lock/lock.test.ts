@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { PGlite } from '@electric-sql/pglite';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   DatabaseLockError,
   DatabaseLockErrorCode,
@@ -11,6 +11,8 @@ import {
 } from './index.ts';
 
 const FAST = { waitMs: 50, retryDelayMs: 5 };
+/** How long PGlite may take to start while every other test file runs. */
+const PGLITE_START_MS = 30_000;
 
 /** A connection whose tries for the lock answer in turn, the last one again and again. */
 class FakeSession extends EventEmitter implements LockSession {
@@ -52,6 +54,13 @@ class FakeSession extends EventEmitter implements LockSession {
   }
 }
 
+/**
+ * Takes the lock as `demo`, with fast timings and recorded callbacks.
+ *
+ * @param session - The connection.
+ * @param [options] - Options that replace those.
+ * @returns The attempt, and its `onLost` and `log`.
+ */
 function hold(session: LockSession, options: Partial<LockOptions> = {}) {
   const onLost = vi.fn();
   const log = vi.fn();
@@ -182,9 +191,15 @@ describe('holdPostgresLock', () => {
 });
 
 describe('on a real Postgres', () => {
+  // One database for every case: starting one each time outlasted the test timeout in a full run.
+  let database: PGlite;
+  beforeAll(async () => {
+    database = await PGlite.create();
+  }, PGLITE_START_MS);
+  afterAll(() => database.close());
+
   // 'demo' and 'app' hash to numbers of either sign.
   it.each(['demo', 'app', 'ai-router', 4711n, -1n, 2n ** 40n])('finds who holds %s', async (key) => {
-    const database = await PGlite.create();
     const session = new FakeSession();
     session.query = async (text, values) => {
       const { rows } = await database.query<Record<string, unknown>>(text, values);
@@ -192,6 +207,5 @@ describe('on a real Postgres', () => {
       return { rows: text.includes('pg_try') ? [{ locked: rows[0]?.locked !== true }] : rows };
     };
     await expect(hold(session, { key, waitMs: 0 }).promise).rejects.toThrow(/Postgres process \d+/);
-    await database.close();
   });
 });

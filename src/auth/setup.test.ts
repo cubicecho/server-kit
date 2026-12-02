@@ -30,10 +30,19 @@ const OWNER = { email: 'owner@example.com', name: 'owner' };
 let db: Awaited<ReturnType<typeof createAuthDb>>;
 let links: MagicLink[];
 
-/** A gate with a code of the operator's. */
+/**
+ * A gate with a code of the operator's.
+ *
+ * @returns The gate, closed but for that code.
+ */
 const codeGate = () => createSetupGate({ code: CODE, open: false, startedAt });
 
-/** An instance as an app builds one. */
+/**
+ * An instance as an app builds one.
+ *
+ * @param setup - The gate that decides who may set it up.
+ * @returns The better-auth instance.
+ */
 function build(setup: SetupGate) {
   return betterAuth({
     ...authPreset({
@@ -54,6 +63,13 @@ function build(setup: SetupGate) {
   });
 }
 
+/**
+ * Matches a setup refusal.
+ *
+ * @param reason - Why it was refused.
+ * @param code - The code a client reads.
+ * @returns An asymmetric matcher for the error.
+ */
 const refusedAs = (reason: SetupRefusal, code: ErrorCode) =>
   expect.objectContaining({ extensions: expect.objectContaining({ reason, code }) });
 
@@ -327,7 +343,11 @@ describe('an unverified address', () => {
 });
 
 describe('sign-in links', () => {
-  /** An instance with an owner. */
+  /**
+   * An instance with an owner.
+   *
+   * @returns The instance, and its owner's user id and session token.
+   */
   async function owned() {
     const gate = codeGate();
     const auth = build(gate);
