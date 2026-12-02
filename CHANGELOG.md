@@ -1,3 +1,10 @@
+## [0.14.1](https://github.com/cubicecho/server-kit/compare/v0.14.0...v0.14.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* merge every defaults group with withDefaults, and name constants once ([ae2ec20](https://github.com/cubicecho/server-kit/commit/ae2ec203cbc0203dfa0a30e05398b6f5252f13df))
+
 # [0.14.0](https://github.com/cubicecho/server-kit/compare/v0.13.1...v0.14.0) (2026-12-02)
 
 
