@@ -15,14 +15,19 @@ import {
   simpleEstimator,
 } from 'graphql-query-complexity';
 import type { Plugin } from 'graphql-yoga';
+import { withDefaults } from '../settings.ts';
 import { OPERATION_LIMIT_DEFAULTS, type OperationLimitSettings } from './defaults.ts';
 import { tooComplex } from './errors.ts';
 
 /** One request's operation, as pricing needs it. */
 export interface Operation {
+  /** The schema it runs against. */
   schema: GraphQLSchema;
+  /** The parsed, validated document. */
   document: DocumentNode;
+  /** Which operation in the document runs, when it has more than one. */
   operationName?: string;
+  /** Its variables, which a list's size may come from. */
   variables?: Record<string, unknown>;
 }
 
@@ -72,7 +77,7 @@ function priceOf({ schema, document, operationName, variables = {} }: Operation,
  * @throws QUERY_TOO_COMPLEX when it is too deep, too aliased or too costly.
  */
 export function assertWithinLimits(operation: Operation, overrides: Partial<OperationLimitSettings> = {}): void {
-  const { maxDepth, maxAliases, maxCost, defaultFieldCost } = { ...OPERATION_LIMIT_DEFAULTS, ...overrides };
+  const { maxDepth, maxAliases, maxCost, defaultFieldCost } = withDefaults(OPERATION_LIMIT_DEFAULTS, overrides);
   // Armor's own error has no code, so each rule throws ours in its place.
   const refuse = (message: string) => () => {
     throw tooComplex(message);

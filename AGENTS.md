@@ -19,7 +19,8 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 - `src/lock/`: making one process the only one that uses a database. Needs no peer: the app makes the connection
 - `src/mcp/`: the options, the caller and the catalog card an MCP door over a generated schema shares. Needs the optional peers `@cubicecho/graphql-mcp` and `@cubicecho/mcp-discovery`
 - `src/testing/`: checks an app's tests call. Only `index.ts` imports Vitest
-- `src/consts.ts`: the Postgres majors
+- `src/consts.ts`: the Postgres majors, the SQLSTATE codes the kit reads (`SqlState`) and unit conversions. Internal but the majors
+- `src/settings.ts`: `withDefaults`, the one way a defaults group is merged with overrides, and `hostnameOf`. Internal
 - `_agents/docs/`: the pages that ship: what each entry exports and takes
 - `skill/`: the `cubicecho-server-kit` skill, which ships too: how a server wires each entry, and why. Edit it here, never in `.claude/`
 - `.claude/skills/cubicecho-server-kit/SKILL.md`: a pointer at `skill/`, so this repo's agent reads the copy servers take
@@ -32,6 +33,7 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 - No `process.env`, no `process.exit` (`stopOnSignals` is the one exception: exiting is what it is for), and no logging but through a `log` parameter. The app decides all three.
 - A failure an operator can fix is a `DatabaseBootError` whose message says how. It never holds a credential.
 - Nothing is changed on a server before it has been checked.
+- A defaults group is merged with `withDefaults`, never a bare spread, which copies an explicit `undefined` over the default. Units, SQLSTATE codes and the Postgres majors are named once, in `src/consts.ts`.
 - An API change updates its page in `_agents/docs/`, and the file in `skill/` that wires it.
 - The skill covers what a server does with the kit. What a server is built of beyond it (archetypes, the drizzle-graphql schema, Docker, CI, the test harness) is the separate `cubicecho-backend` skill, so it stays out of `skill/`.
 

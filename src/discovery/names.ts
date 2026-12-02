@@ -9,7 +9,9 @@ const GITHUB = 'https://github.com/cubicecho';
 
 /** Where an app's source lives. */
 export interface SourceRepository {
+  /** Where the source can be browsed. */
   url: string;
+  /** Who hosts it, such as `github`. */
   source: string;
 }
 
@@ -35,8 +37,11 @@ export interface DiscoveryNamesOptions {
 
 /** The names one server advertises under, the same for its GraphQL API and its MCP door. */
 export interface DiscoveryNames {
+  /** The app's package and repository name. */
   app: string;
+  /** What people call it. */
   title: string;
+  /** The machine's hostname, as given. */
   host: string;
   /** The host, as a DNS label. */
   slug: string;
@@ -44,6 +49,7 @@ export interface DiscoveryNames {
   instance: string;
   /** The `urn:air` publisher of its MCP endpoints, such as `nas.ai-router`. */
   publisher: string;
+  /** Where its source lives. */
   repository: SourceRepository;
   /**
    * Names one endpoint, such as `io.github.cubicecho.ai-router.nas/agents`.

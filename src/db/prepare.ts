@@ -1,11 +1,10 @@
+import { SqlState } from '../consts.ts';
 import { createDatabase, maintenanceTarget, type OpenAdmin, openAdmin } from './create.ts';
 import type { DatabaseSettings } from './defaults.ts';
 import { DatabaseBootError, errorCode, parseDatabaseUrl } from './errors.ts';
 import { type PostgresNeeds, requirePostgres } from './version.ts';
 import { isStillStarting, type Queryable, waitForDatabase } from './wait.ts';
 
-/** Postgres's answer when the database a connection names does not exist. */
-const MISSING_DATABASE = '3D000';
 /** Postgres's port, shown when a connection string names none. */
 const DEFAULT_POSTGRES_PORT = '5432';
 
@@ -40,7 +39,7 @@ export interface PrepareOptions extends PostgresNeeds, Partial<DatabaseSettings>
 export async function prepareDatabase(db: Queryable, options: PrepareOptions): Promise<void> {
   const { url, isProduction, log = console.warn, open = openAdmin(isProduction), extensions, testedMajor } = options;
   const { connectTimeoutMs, firstRetryDelayMs, maxRetryDelayMs, retryBackoffFactor } = options;
-  const settings = withoutUnset({ connectTimeoutMs, firstRetryDelayMs, maxRetryDelayMs, retryBackoffFactor });
+  const settings = { connectTimeoutMs, firstRetryDelayMs, maxRetryDelayMs, retryBackoffFactor };
   const needs = { extensions, testedMajor };
   try {
     await waitOrCreate(db, { url, settings, needs, log, open });
@@ -51,16 +50,6 @@ export async function prepareDatabase(db: Queryable, options: PrepareOptions): P
     throw error;
   }
   await requirePostgres(db, needs, log);
-}
-
-/**
- * Drops the settings a caller left out, so a spread does not copy `undefined` over a default.
- *
- * @param settings - Settings, some unset.
- * @returns The ones that are set.
- */
-function withoutUnset(settings: Partial<DatabaseSettings>): Partial<DatabaseSettings> {
-  return Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined));
 }
 
 /** What `waitOrCreate` works with. */
@@ -82,7 +71,7 @@ async function waitOrCreate(db: Queryable, { url, settings, needs, log, open }: 
   try {
     await waitForDatabase(db, settings, log);
   } catch (error) {
-    if (errorCode(error) !== MISSING_DATABASE) {
+    if (errorCode(error) !== SqlState.InvalidCatalogName) {
       throw error;
     }
     const created = await createDatabase(url, open, (server) => requirePostgres(server, needs, () => {}));

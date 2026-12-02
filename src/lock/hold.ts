@@ -1,8 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { MS_PER_SECOND } from '../consts.ts';
 import { LOCK_DEFAULTS, type LockSettings } from './defaults.ts';
 import { DatabaseLockError, DatabaseLockErrorCode } from './errors.ts';
 
-const MS_PER_SECOND = 1000;
 /**
  * What a refusal says to do when the app gives no `advice`. A process that died without closing its connection holds
  * the lock until Postgres notices, so waiting is part of the answer.

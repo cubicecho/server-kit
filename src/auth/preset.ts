@@ -1,7 +1,7 @@
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { SECONDS_PER_DAY } from '../consts.ts';
+import { withDefaults } from '../settings.ts';
 import { AUTH_DEFAULTS, AUTH_PATHS, type AuthPaths, type AuthSettings } from './defaults.ts';
-
-const SECONDS_PER_DAY = 86_400;
 
 /** The tables better-auth keeps, by its own model names. */
 export interface AuthTables {
@@ -58,6 +58,6 @@ export function authPreset({
     // An address nothing has verified may be changed, so a typo at setup is not the account's for good.
     user: { changeEmail: { enabled: true, updateEmailWithoutVerification: true } },
     session: { expiresIn: sessionTtlDays * SECONDS_PER_DAY },
-    onAPIError: { errorURL: `${appUrl}${{ ...AUTH_PATHS, ...paths }.login}` },
+    onAPIError: { errorURL: `${appUrl}${withDefaults(AUTH_PATHS, paths ?? {}).login}` },
   };
 }

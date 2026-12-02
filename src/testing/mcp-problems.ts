@@ -1,4 +1,5 @@
 import { MCP_DEFAULTS, type McpSettings } from '../mcp/defaults.ts';
+import { withDefaults } from '../settings.ts';
 
 /** A tool as `tools/list` answers it. */
 export interface ListedTool {
@@ -17,7 +18,7 @@ export function mcpProblems(
   tools: readonly ListedTool[],
   overrides: Partial<Pick<McpSettings, 'maxToolSchemaChars' | 'maxToolListChars'>> = {},
 ): string[] {
-  const { maxToolSchemaChars, maxToolListChars } = { ...MCP_DEFAULTS, ...overrides };
+  const { maxToolSchemaChars, maxToolListChars } = withDefaults(MCP_DEFAULTS, overrides);
   if (tools.length === 0) {
     return ['the listing has no tools'];
   }

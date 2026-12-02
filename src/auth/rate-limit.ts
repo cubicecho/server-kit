@@ -1,8 +1,7 @@
+import { MS_PER_SECOND, SECONDS_PER_MINUTE } from '../consts.ts';
 import { rateLimited } from '../graphql/errors.ts';
+import { withDefaults } from '../settings.ts';
 import { RATE_LIMIT_DEFAULTS, type RateLimitSettings } from './defaults.ts';
-
-const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
 
 /** Sliding-window counter, in process. */
 export interface RateLimiter {
@@ -24,7 +23,7 @@ export function createRateLimiter(
   overrides: Partial<RateLimitSettings> = {},
   now: () => number = Date.now,
 ): RateLimiter {
-  const { maxAttempts, windowMinutes, sweepAtKeys } = { ...RATE_LIMIT_DEFAULTS, ...overrides };
+  const { maxAttempts, windowMinutes, sweepAtKeys } = withDefaults(RATE_LIMIT_DEFAULTS, overrides);
   const windowMs = windowMinutes * SECONDS_PER_MINUTE * MS_PER_SECOND;
   /** When each key was last let through, oldest first. */
   const attempts = new Map<string, number[]>();

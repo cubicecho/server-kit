@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { MS_PER_MINUTE } from '../consts.ts';
+import { withDefaults } from '../settings.ts';
 import { AUTH_DEFAULTS, AUTH_PATHS, type AuthPaths, type AuthSettings } from './defaults.ts';
 import type { AuthInstance, SignedIn } from './setup.ts';
 
-const MS_PER_MINUTE = 60_000;
 /** Bytes of randomness in a link's token. */
 const TOKEN_BYTES = 32;
 const IDENTIFIER_PREFIX = 'server-kit:sign-in-link:';
@@ -38,7 +39,7 @@ export async function createSignInLink(
   userId: string,
   overrides: Partial<Pick<AuthSettings, 'signInLinkTtlMinutes'>> = {},
 ): Promise<SignInLink> {
-  const { signInLinkTtlMinutes } = { ...AUTH_DEFAULTS, ...overrides };
+  const { signInLinkTtlMinutes } = withDefaults(AUTH_DEFAULTS, overrides);
   const { internalAdapter } = await auth.$context;
   const token = randomBytes(TOKEN_BYTES).toString('base64url');
   const expiresAt = new Date(Date.now() + signInLinkTtlMinutes * MS_PER_MINUTE);
@@ -73,5 +74,5 @@ export async function spendSignInLink(auth: AuthInstance, token: string): Promis
  * @returns The URL. The token is in its fragment, which no server or proxy on the way is sent.
  */
 export function signInLinkUrl(appUrl: string, token: string, paths: Partial<AuthPaths> = {}): string {
-  return `${appUrl}${{ ...AUTH_PATHS, ...paths }.link}#token=${encodeURIComponent(token)}`;
+  return `${appUrl}${withDefaults(AUTH_PATHS, paths ?? {}).link}#token=${encodeURIComponent(token)}`;
 }

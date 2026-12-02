@@ -1,16 +1,18 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { type SQL, sql } from 'drizzle-orm';
+import { SqlState } from '../consts.ts';
+import { withDefaults } from '../settings.ts';
 import { DATABASE_DEFAULTS, type DatabaseSettings } from './defaults.ts';
 import { errorCode } from './errors.ts';
 
-/** Codes that mean "not up yet". `57P03` is Postgres starting. Anything else is a real failure. */
+/** Codes that mean "not up yet", from the network or from Postgres starting. Anything else is a real failure. */
 const RETRYABLE_CODES: readonly string[] = [
   'ECONNREFUSED',
   'ECONNRESET',
   'ENOTFOUND',
   'EAI_AGAIN',
   'ETIMEDOUT',
-  '57P03',
+  SqlState.CannotConnectNow,
 ];
 
 /** Anything that can run a query: the Drizzle client on postgres-js, pg or PGlite. */
@@ -43,7 +45,7 @@ export async function waitForDatabase(
   overrides: Partial<DatabaseSettings> = {},
   log: (message: string) => void = console.warn,
 ): Promise<void> {
-  const settings = { ...DATABASE_DEFAULTS, ...overrides };
+  const settings = withDefaults(DATABASE_DEFAULTS, overrides);
   const deadline = Date.now() + settings.connectTimeoutMs;
   const nextDelay = (delay: number): number => Math.min(delay * settings.retryBackoffFactor, settings.maxRetryDelayMs);
   for (let delay = settings.firstRetryDelayMs; ; delay = nextDelay(delay)) {
