@@ -1,3 +1,10 @@
+# [0.14.0](https://github.com/cubicecho/server-kit/compare/v0.13.1...v0.14.0) (2026-12-02)
+
+
+### Features
+
+* **lock:** a default hint on a refusal, and document the rest of the API ([b512b6a](https://github.com/cubicecho/server-kit/commit/b512b6aa4542b6f0c11cf797866f3f0dfd35c8dc))
+
 ## [0.13.1](https://github.com/cubicecho/server-kit/compare/v0.13.0...v0.13.1) (2026-12-02)
 
 
