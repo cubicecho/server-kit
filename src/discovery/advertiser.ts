@@ -1,11 +1,13 @@
-import type { AdvertiseGraphqlOptions, Advertisement, Advertiser } from '@cubicecho/graphql-mdns-discovery/mdns';
+import { DEFAULT_GRAPHQL_PATH } from '@cubicecho/graphql-mdns-discovery';
+import type { Advertisement, Advertiser } from '@cubicecho/graphql-mdns-discovery/mdns';
 import { advertiseGraphql, createGraphqlAdvertiser } from '@cubicecho/graphql-mdns-discovery/mdns';
 
 /** What one announcement is started with. */
 export interface Announcement {
   name: string;
   port: number;
-  path: string;
+  /** Where the service is served. Each package has its own default when it is missing. */
+  path?: string;
   tls?: boolean;
   onError?: (error: Error) => void;
 }
@@ -70,23 +72,22 @@ const announceMcp: Announce = async (announcement) => {
  * door is kept in step the same way without loading mcp-discovery until it starts.
  *
  * @param deps - The server's switch and log.
- * @param label - Put before each log line, so the two types' lines can be told apart.
- * @param options - What to announce, or null when this type isn't.
- * @param start - Starts this type's announcement.
+ * @param type - This type: its label for the log, whether the server has it, what to announce and how.
+ * @param type.label - Put before each log line, so the two types' lines can be told apart.
+ * @param type.isServed - Whether the server serves this type at all.
+ * @param type.options - What to announce.
+ * @param type.start - Starts this type's announcement.
  * @returns The advertiser.
  */
 function typeAdvertiser(
   deps: LanAdvertiserDeps,
-  label: string,
-  options: () => Announcement | null,
-  start: Announce,
+  type: { label: string; isServed: () => boolean; options: () => Announcement; start: Announce },
 ): Advertiser {
   return createGraphqlAdvertiser({
-    isWanted: () => deps.isWanted() && options() !== null,
-    // Read only when isWanted is true, so options() is not null here.
-    options: () => options() as AdvertiseGraphqlOptions & Announcement,
-    log: (message) => deps.log(`${label}: ${message}`),
-    start: (announcement) => start(announcement as Announcement),
+    isWanted: () => deps.isWanted() && type.isServed(),
+    options: type.options,
+    log: (message) => deps.log(`${type.label}: ${message}`),
+    start: type.start,
   });
 }
 
@@ -103,24 +104,24 @@ function typeAdvertiser(
  * share. One that fails is logged and the server carries on; the next `sync` tries again.
  */
 export function createLanAdvertiser(deps: LanAdvertiserDeps): Advertiser {
-  const graphql = typeAdvertiser(
-    deps,
-    'GraphQL',
-    () => {
-      const { name, port, graphqlPath = '/graphql', tls } = deps.options();
+  const graphql = typeAdvertiser(deps, {
+    label: 'GraphQL',
+    isServed: () => true,
+    options: () => {
+      const { name, port, graphqlPath = DEFAULT_GRAPHQL_PATH, tls } = deps.options();
       return { name, port, path: graphqlPath, tls };
     },
-    deps.announce?.graphql ?? advertiseGraphql,
-  );
-  const mcp = typeAdvertiser(
-    deps,
-    'MCP',
-    () => {
+    start: deps.announce?.graphql ?? advertiseGraphql,
+  });
+  const mcp = typeAdvertiser(deps, {
+    label: 'MCP',
+    isServed: () => deps.options().mcpPath !== undefined,
+    options: () => {
       const { name, port, mcpPath, tls } = deps.options();
-      return mcpPath === undefined ? null : { name, port, path: mcpPath, tls };
+      return { name, port, path: mcpPath, tls };
     },
-    deps.announce?.mcp ?? announceMcp,
-  );
+    start: deps.announce?.mcp ?? announceMcp,
+  });
   return {
     sync: async () => {
       await Promise.all([graphql.sync(), mcp.sync()]);

@@ -112,7 +112,7 @@ export async function sessionUserId(auth: Auth, headers: Headers): Promise<strin
 
 - `createAuth` has no written return type: `auth.api`'s type is built from the plugin list. Keep the plugins one array literal, with `signInPlugins` spread into it.
 - **An option after the preset's spread replaces the preset's whole value**, so a `session: { … }` of your own repeats `expiresIn`. Never add `emailAndPassword`.
-- Lifetimes and page paths are `AUTH_DEFAULTS` and `AUTH_PATHS`; override through `sessionTtlDays`, `magicLinkTtlMinutes` or `paths`.
+- Lifetimes and page paths are `AUTH_DEFAULTS` and `AUTH_PATHS`; override through `sessionTtlDays`, `magicLinkTtlMinutes` or `paths`. How long a setup claim keeps others out is `SETUP_DEFAULTS.claimSeconds`, overridden by `signInPlugins({ claimSeconds })`.
 - `secret`, `sendMagicLink` and `pinned` are dependencies, not settings, so they stay in `AuthOptions`.
 - `sendsMagicLinks(auth)` reads the instance, not `SMTP_URL`, so a test's captured links count as on.
 - `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing` are the server's own dependencies, all three even with `oidc: false`.

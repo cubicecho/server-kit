@@ -270,6 +270,27 @@ describe('setupPlugin', () => {
   });
 });
 
+describe('signInPlugins with claimSeconds', () => {
+  it('holds a claim for as long as the app says', async () => {
+    const gate = createSetupGate({ open: true, startedAt: new Date() });
+    const { adapter, internalAdapter } = await build(gate).$context;
+    const held: Date[] = [];
+    const reserveVerificationValue = async ({ expiresAt }: { expiresAt: Date }) => {
+      held.push(expiresAt);
+      return true;
+    };
+    const context = { adapter, internalAdapter: { ...internalAdapter, reserveVerificationValue } };
+    const plugins = signInPlugins({ appUrl: APP_URL, deliver: undefined, oidc: false, setup: gate, claimSeconds: 600 });
+    const plugin = plugins.find(({ id }) => id === 'server-kit-setup');
+    const creating = (plugin as ReturnType<typeof setupPlugin>).init(context).options.databaseHooks.user.create;
+    const before = Date.now();
+    await creating.before({}, { path: '/sso/callback/:providerId' });
+    const heldForMs = (held[0]?.getTime() ?? 0) - before;
+    expect(heldForMs).toBeGreaterThanOrEqual(600 * 1000 - 1000);
+    expect(heldForMs).toBeLessThanOrEqual(600 * 1000 + 1000);
+  });
+});
+
 describe('setupPlugin, when the claim is let go just after it kept a caller out', () => {
   it.each([
     [

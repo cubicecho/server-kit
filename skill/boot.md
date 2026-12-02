@@ -264,7 +264,7 @@ const releaseLock = await holdPostgresLock(session, {
 ## Health and static files
 
 - **`/healthz` answers `{ ok, version }` and never says why it is not ok.** Anyone may ask, and a driver's error names hosts. `checkHealth` round-trips to Postgres and logs the error with its cause, so monitoring that wants the reason reads the log.
-- `createStaticHandler` serves the built app: `/assets/` and `/_expo/` files are kept for a year, and one that is gone is a 404. Any other path that is not a file is `index.html`.
+- `createStaticHandler` serves the built app: `/assets/` and `/_expo/` files are kept for a year (`HTTP_DEFAULTS.immutableCacheSeconds`, overridden as its second argument), and one that is gone is a 404. Any other path that is not a file is `index.html`.
 - **It answers every path**, so `/healthz`, `/mcp` and `mountAuthRedirects` are mounted before it.
 
 ## In a service

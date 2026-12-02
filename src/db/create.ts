@@ -2,7 +2,7 @@ import type { SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import postgres from 'postgres';
 import { connectionOptions } from './connection.ts';
-import { DatabaseBootError, errorCode } from './errors.ts';
+import { DatabaseBootError, errorCode, parseDatabaseUrl } from './errors.ts';
 import type { Queryable } from './wait.ts';
 
 /** CREATE DATABASE lost a race with another instance doing the same. */
@@ -46,14 +46,16 @@ export function openAdmin(isProduction: boolean): OpenAdmin {
  *
  * @param url - The connection string.
  * @returns Both.
- * @throws {@link DatabaseBootError} If it names no database.
+ * @throws {@link DatabaseBootError} If it is not a URL, or names no database.
  */
 export function maintenanceTarget(url: string): MaintenanceTarget {
-  const parsed = new URL(url);
+  const parsed = parseDatabaseUrl(url);
   // Undecoded, as postgres-js reads it. Without one it falls back to the environment, which is not read here.
   const database = parsed.pathname.slice(1);
   if (database === '') {
-    throw new DatabaseBootError('DATABASE_URL names no database, so there is nothing to create.');
+    throw new DatabaseBootError(
+      'DATABASE_URL names no database, so there is nothing to create. Add its name as the path: postgres://user:password@host:5432/<database>.',
+    );
   }
   parsed.pathname = `/${MAINTENANCE_DATABASE}`;
   return { database, maintenanceUrl: parsed.toString() };
