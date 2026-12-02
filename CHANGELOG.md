@@ -1,3 +1,10 @@
+# [0.13.0](https://github.com/cubicecho/server-kit/compare/v0.12.0...v0.13.0) (2026-12-02)
+
+
+### Features
+
+* **graphql:** refuseField, graphql-casl's fallbackError ([2cc1357](https://github.com/cubicecho/server-kit/commit/2cc1357a8db874c8a4fa01a009ce6f7054f0af70))
+
 # [0.12.0](https://github.com/cubicecho/server-kit/compare/v0.11.1...v0.12.0) (2026-12-02)
 
 
