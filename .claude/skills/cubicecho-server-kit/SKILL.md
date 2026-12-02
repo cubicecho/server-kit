@@ -18,6 +18,8 @@ reads in this repo are the same files rather than two copies that drift.
   device links, the throttle, API keys, OIDC and pairing
 - [skill/graphql.md](../../../skill/graphql.md): coded errors, the logger, zod, page size, cost and depth
 - [skill/mcp.md](../../../skill/mcp.md): the `/mcp` door and its budgets
+- [skill/discovery.md](../../../skill/discovery.md): the GraphQL services document, the MCP card, and
+  announcing on the LAN
 - [skill/defaults.md](../../../skill/defaults.md): the kit's defaults groups and a server's own
 - [skill/testing.md](../../../skill/testing.md): the checks the kit registers, and what a server tests
 - [skill/adopting.md](../../../skill/adopting.md): moving a server onto the kit, and changing the kit

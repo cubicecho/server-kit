@@ -230,6 +230,7 @@ export function createGraphQLHandler(deps: ContextDeps) {
 - The Dockerfile's `CMD` stays in exec form, `["node", "server/src/index.ts"]`, so node gets the signal. `npm start` or `sh -c` swallow it.
 - Background work that `before` stops must tolerate being cut off mid-item: its queue lives in a table, so the next boot resumes it.
 - Register it before any long boot-time work (draining a queue), so a stop during that work still shuts down cleanly.
+- A server that announces itself closes its `createLanAdvertiser` first in `before`, so the goodbye goes out while it still answers (discovery.md).
 
 ## One process per database
 

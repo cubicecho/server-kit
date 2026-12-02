@@ -1,0 +1,191 @@
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { graphqlDiscoveryMiddleware } from '@cubicecho/graphql-mdns-discovery';
+import { discoveryMiddleware } from '@cubicecho/mcp-discovery';
+import express from 'express';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { mcpEndpoint } from '../mcp/index.ts';
+import { type Announcement, createLanAdvertiser, discoveryNames, graphqlEndpoint } from './index.ts';
+
+const names = discoveryNames({ app: 'shop', title: 'Shop', host: 'NAS Box' });
+
+describe('discoveryNames', () => {
+  it('names a server the same way for every app', () => {
+    expect(names.slug).toBe('nas-box');
+    expect(names.instance).toBe('Shop on NAS Box');
+    expect(names.publisher).toBe('nas-box.shop');
+    expect(names.serviceName('api')).toBe('io.github.cubicecho.shop.nas-box/api');
+    expect(names.repository).toEqual({ url: 'https://github.com/cubicecho/shop', source: 'github' });
+  });
+
+  it('takes another repository', () => {
+    const repository = { url: 'https://example.com/shop', source: 'gitlab' };
+    expect(discoveryNames({ app: 'shop', title: 'Shop', repository }).repository).toBe(repository);
+  });
+});
+
+describe('the documents, served', () => {
+  let server: Server;
+  let base: string;
+
+  beforeAll(async () => {
+    const app = express();
+    app.use(graphqlDiscoveryMiddleware(() => [graphqlEndpoint(names, { version: '1.2.3', auth: 'Bearer <key>' })]));
+    app.use(
+      discoveryMiddleware(() => [
+        mcpEndpoint(names, {
+          endpoint: 'agents',
+          version: '1.2.3',
+          description: 'Agents as tools.',
+          auth: 'Bearer <key>',
+        }),
+      ]),
+    );
+    server = app.listen(0, '127.0.0.1');
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  /**
+   * Reads a JSON document.
+   *
+   * @param path - Its path on the server.
+   * @returns The body.
+   */
+  async function read(path: string) {
+    const response = await fetch(`${base}${path}`);
+    expect(response.status).toBe(200);
+    return response.json();
+  }
+
+  it('lists the GraphQL API under the server names, with its URL and header', async () => {
+    const { services } = await read('/.well-known/graphql-services.json');
+    expect(services).toEqual([
+      expect.objectContaining({
+        name: 'io.github.cubicecho.shop.nas-box/graphql',
+        title: 'Shop on NAS Box',
+        version: '1.2.3',
+        endpoint: expect.objectContaining({ url: `${base}/graphql` }),
+        headers: [{ name: 'Authorization', description: 'Bearer <key>', isRequired: true, isSecret: true }],
+      }),
+    ]);
+  });
+
+  it('lets fields add to and win over the rest', async () => {
+    const entry = graphqlEndpoint(names, {
+      path: '/api',
+      endpoint: 'api',
+      fields: ({ origin }) => ({ title: 'Shop API', schemaUrl: `${origin}/api/schema.graphql` }),
+    });
+    const service = await entry.service({ origin: 'http://x', endpointUrl: 'http://x/api', request: {} as never });
+    expect(entry.path).toBe('/api');
+    expect(service).toEqual({
+      name: 'io.github.cubicecho.shop.nas-box/api',
+      title: 'Shop API',
+      schemaUrl: 'http://x/api/schema.graphql',
+    });
+  });
+
+  it('lists the MCP door in the AI Catalog, with a card under the same names', async () => {
+    const { entries } = await read('/.well-known/ai-catalog.json');
+    expect(entries).toEqual([expect.objectContaining({ identifier: 'urn:air:nas-box.shop:mcp:agents' })]);
+    const card = await read(new URL(entries[0].url).pathname);
+    expect(card).toEqual(
+      expect.objectContaining({
+        name: 'io.github.cubicecho.shop.nas-box/agents',
+        title: 'Shop on NAS Box',
+        version: '1.2.3',
+        repository: { url: 'https://github.com/cubicecho/shop', source: 'github' },
+        remotes: [
+          expect.objectContaining({
+            url: `${base}/mcp`,
+            headers: [expect.objectContaining({ name: 'Authorization', isRequired: true, isSecret: true })],
+          }),
+        ],
+      }),
+    );
+  });
+});
+
+describe('createLanAdvertiser', () => {
+  /**
+   * An advertiser whose announcements are recorded instead of sent.
+   *
+   * @param state - The switch and the MCP path, which a test changes.
+   * @param state.on - Whether announcing is wanted.
+   * @param state.mcpPath - Where the MCP door is, if there is one.
+   * @returns The advertiser, what was started, and each stop.
+   */
+  function recorded(state: { on: boolean; mcpPath?: string }) {
+    const started: string[] = [];
+    const stop = vi.fn(async () => undefined);
+    const record = (type: string) => async (announcement: Announcement) => {
+      started.push(`${type} ${announcement.name}:${announcement.port}${announcement.path}`);
+      return { stop } as never;
+    };
+    const log = vi.fn();
+    const advertiser = createLanAdvertiser({
+      isWanted: () => state.on,
+      options: () => ({ name: names.instance, port: 4000, mcpPath: state.mcpPath }),
+      log,
+      announce: { graphql: record('graphql'), mcp: record('mcp') },
+    });
+    return { advertiser, started, stop, log };
+  }
+
+  it('announces nothing while the switch is off', async () => {
+    const { advertiser, started } = recorded({ on: false, mcpPath: '/mcp' });
+    await advertiser.sync();
+    expect(started).toEqual([]);
+  });
+
+  it('announces only GraphQL when there is no MCP door', async () => {
+    const { advertiser, started } = recorded({ on: true });
+    await advertiser.sync();
+    expect(started).toEqual(['graphql Shop on NAS Box:4000/graphql']);
+  });
+
+  it('announces both under one name and port, and stops both', async () => {
+    const state = { on: true, mcpPath: '/mcp' };
+    const { advertiser, started, stop, log } = recorded(state);
+    await advertiser.sync();
+    expect(started.sort()).toEqual(['graphql Shop on NAS Box:4000/graphql', 'mcp Shop on NAS Box:4000/mcp']);
+    expect(log.mock.calls.map(([line]) => line.split(':')[0]).sort()).toEqual(['GraphQL', 'MCP']);
+    state.on = false;
+    await advertiser.sync();
+    expect(stop).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops both on close', async () => {
+    const { advertiser, stop } = recorded({ on: true, mcpPath: '/mcp' });
+    await advertiser.sync();
+    await advertiser.close();
+    expect(stop).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('createLanAdvertiser without mcp-discovery', () => {
+  it('logs how to install it and still announces GraphQL', async () => {
+    vi.resetModules();
+    vi.doMock('@cubicecho/mcp-discovery/mdns', () => {
+      throw new Error('Cannot find package');
+    });
+    const { createLanAdvertiser: fresh } = await import('./advertiser.ts');
+    const log = vi.fn();
+    const graphql = vi.fn(async () => ({ stop: async () => undefined }) as never);
+    const advertiser = fresh({
+      isWanted: () => true,
+      options: () => ({ name: 'Shop on nas', port: 4000, mcpPath: '/mcp' }),
+      log,
+      announce: { graphql },
+    });
+    await advertiser.sync();
+    expect(graphql).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('npm install @cubicecho/mcp-discovery'));
+    vi.doUnmock('@cubicecho/mcp-discovery/mdns');
+  });
+});

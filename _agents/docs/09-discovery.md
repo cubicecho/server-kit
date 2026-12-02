@@ -1,0 +1,29 @@
+# Discovery
+
+`@cubicecho/server-kit/discovery` names a server the way every cubicecho server is named, lists its GraphQL API in its services document, and keeps its `_graphql._tcp` and `_mcp._tcp` announcements in step with a switch the app owns. It needs `@cubicecho/graphql-mdns-discovery`, an optional peer, and `bonjour-service` to announce. The MCP card is `mcpEndpoint`, in `/mcp`.
+
+```ts
+import { graphqlDiscoveryMiddleware } from '@cubicecho/graphql-mdns-discovery';
+import { discoveryMiddleware } from '@cubicecho/mcp-discovery';
+import { createLanAdvertiser, discoveryNames, graphqlEndpoint } from '@cubicecho/server-kit/discovery';
+import { mcpEndpoint } from '@cubicecho/server-kit/mcp';
+
+const names = discoveryNames({ app: 'shop', title: 'Shop' });
+app.use(graphqlDiscoveryMiddleware(() => [graphqlEndpoint(names, { version, auth: 'Bearer <API key>' })]));
+app.use(discoveryMiddleware(() => [mcpEndpoint(names, { endpoint: 'shop', version, description: 'The shop.' })]));
+
+const advertiser = createLanAdvertiser({
+  isWanted: () => settings.mdnsAdvertise,
+  options: () => ({ name: names.instance, port, mcpPath: '/mcp' }),
+  log: (message) => console.log(`[discovery] ${message}`),
+});
+server.listen(port, '0.0.0.0', () => void advertiser.sync());
+```
+
+- `discoveryNames({ app, title, host?, repository? })` gives `instance` (`Shop on nas`), `slug`, `publisher` (`nas.shop`), `repository` (`https://github.com/cubicecho/<app>`) and `serviceName(endpoint)` (`io.github.cubicecho.shop.nas/<endpoint>`). `host` is `os.hostname()` unless given.
+- `graphqlEndpoint(names, { path?, endpoint?, version?, description?, auth?, fields? })` is one entry for `graphqlDiscoveryMiddleware`. `path` is `/graphql` and `endpoint` `graphql` unless given. `auth` describes the `Authorization` header; the value is never in the document. `fields(context)` adds per-request fields, such as subscriptions, and wins over the rest.
+- `mcpEndpoint(names, { path?, endpoint, version, description, auth? })`, from `/mcp`, is one entry for mcp-discovery's `discoveryMiddleware`, with a Server Card whose remote is the URL the request came in on. It needs `@cubicecho/mcp-discovery`.
+- `createLanAdvertiser({ isWanted, options, log, announce? })` announces `_graphql._tcp` and, when `options()` has an `mcpPath`, `_mcp._tcp`, under one name and port. `isWanted` is read on every `sync()`, `options` when an announcement starts. A failed announcement is logged and retried on the next `sync()`. It loads mcp-discovery only to announce an MCP door, and logs how to install it when it is missing. `announce` replaces each type's announcer, for tests.
+- `close()` stops both. Call it first in `stopOnSignals`'s `before`.
+- The kit reads no environment: where the switch lives is the app's choice.
+- Keep one copy of `@cubicecho/discovery-core` (`npm ls @cubicecho/discovery-core`). Two copies are two mDNS responders, and stopping one withdraws the other's address records.
