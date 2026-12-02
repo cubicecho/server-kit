@@ -3,7 +3,7 @@
 `@cubicecho/server-kit/graphql` has what every Yoga 6 server shares: operation limits, coded errors, input validation and a logger that never prints a request's variables.
 
 ```ts
-import { graphqlLogger, REQUEST_ID, useOperationLimits } from '@cubicecho/server-kit/graphql';
+import { graphqlLogger, REQUEST_ID, useIntrospectionGate, useOperationLimits } from '@cubicecho/server-kit/graphql';
 import { createYoga } from 'graphql-yoga';
 
 const yoga = createYoga({
@@ -11,11 +11,12 @@ const yoga = createYoga({
   graphqlEndpoint: '/graphql',
   logging: graphqlLogger,
   requestId: REQUEST_ID,
-  plugins: [useOperationLimits()],
+  plugins: [useOperationLimits(), useIntrospectionGate({ allow: (request) => isPerson(request) })],
 });
 ```
 
 - `useOperationLimits({ maxCost: 15_000 })` replaces a bound of `OPERATION_LIMIT_DEFAULTS`. It holds subscriptions to them too.
+- `useIntrospectionGate({ allow })` refuses `__schema` and `__type` to every request `allow(request, serverContext)` does not let in, and takes graphql-js's "Did you mean" hints off their errors (`suggestions: true` keeps them). `allow` may be async and is asked only for a document that could introspect. Without it, nobody introspects. Add it in production only. `__typename` is everyone's.
 - Give `buildSchema` the same page sizes: `limits: { defaultLimit: OPERATION_LIMIT_DEFAULTS.defaultPageSize, maxLimit: OPERATION_LIMIT_DEFAULTS.maxPageSize }`.
 - `badInput`, `notFound`, `forbidden`, `conflict`, `unauthenticated` and `rateLimited` build the errors a client reads, by `ErrorCode`. Anything else thrown is masked and logged.
 - `parseOrThrow(schema, value)` takes a zod 4 schema and throws `BAD_USER_INPUT` with its first issue.
