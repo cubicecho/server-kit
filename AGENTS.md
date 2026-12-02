@@ -1,6 +1,6 @@
 # AGENTS.md — server-kit
 
-The server code cubicecho GraphQL backends share, published as `@cubicecho/server-kit`. The standard it implements is the `cubicecho_backend` skill.
+The server code cubicecho GraphQL backends share, published as `@cubicecho/server-kit`. How a server uses it is the `cubicecho-server-kit` skill, which lives here in `skill/` and ships in the package.
 
 ## Commands
 
@@ -18,7 +18,10 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 - `src/mcp/`: the options and the caller an MCP door over a generated schema shares. Needs the optional peer `@cubicecho/graphql-mcp`
 - `src/testing/`: checks an app's tests call. Only `index.ts` imports Vitest
 - `src/consts.ts`: the Postgres majors
-- `_agents/docs/`: the pages that ship
+- `_agents/docs/`: the pages that ship: what each entry exports and takes
+- `skill/`: the `cubicecho-server-kit` skill, which ships too: how a server wires each entry, and why. Edit it here, never in `.claude/`
+- `.claude/skills/cubicecho-server-kit/SKILL.md`: a pointer at `skill/`, so this repo's agent reads the copy servers take
+- `scripts/check-skill-files.mjs`: in `docs:check`. No skill file over 25 KB, a contents list past 300 lines, every link resolves
 
 ## Rules
 
@@ -27,7 +30,8 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 - No `process.env`, no `process.exit` (`stopOnSignals` is the one exception: exiting is what it is for), and no logging but through a `log` parameter. The app decides all three.
 - A failure an operator can fix is a `DatabaseBootError` whose message says how. It never holds a credential.
 - Nothing is changed on a server before it has been checked.
-- An API change updates its page in `_agents/docs/`.
+- An API change updates its page in `_agents/docs/`, and the file in `skill/` that wires it.
+- The skill covers what a server does with the kit. What a server is built of beyond it (archetypes, the drizzle-graphql schema, Docker, CI, the test harness) is the separate `cubicecho-backend` skill, so it stays out of `skill/`.
 
 **Ask first**: a new dependency or peer, a change to a peer range, a higher `MIN_POSTGRES_MAJOR` (a major release).
 

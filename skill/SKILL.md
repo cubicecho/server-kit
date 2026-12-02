@@ -1,0 +1,81 @@
+---
+name: cubicecho-server-kit
+description: How to build, update or review a cubicecho GraphQL server on @cubicecho/server-kit, the shared server code and the one set of versions — which kit entry does which job (/db prepareDatabase and connectionOptions, /columns id() moment() timestamps() singleton(), /auth authPreset signInPlugins setup gate device links throttle, /graphql ErrorCode errors parseOrThrow useOperationLimits graphqlLogger, /http stopOnSignals checkHealth createStaticHandler mountAuthRedirects, /mcp toolOptions contextFromRequest, /testing checkSchemaConventions checkPostgresVersion checkMcpBudget), how an app wires each one into createApp and index.ts, UUIDv7 ids on Postgres 18, better-auth with OIDC sign-in and provider pairing by Dynamic Client Registration, the defaults groups the kit owns, and moving an existing server onto the kit. Load it whenever you touch a cubicecho backend's boot, database, auth, SSO, errors, limits, MCP door or tests, or the kit itself.
+---
+
+# cubicecho server kit
+
+Every cubicecho GraphQL server is built on `@cubicecho/server-kit`. The kit is functions the server calls, not a framework: the server keeps its own `createApp`, schema, auth instance and boot order, and calls the kit for everything two servers would otherwise both write. This skill is how a server uses it.
+
+**Load these first**, from the same skills server:
+
+- `cubicecho_typescript` and `coding-standards`: the TypeScript, tooling and readability rules. This skill repeats neither.
+- `cubicecho-backend`: what a server is built of that the kit has no part in — the app and service archetypes and their folders, the drizzle-graphql schema and its hooks, Drizzle conventions, realtime, casl permissions, Docker, CI and release, and the PGlite test harness. It is on the skills server as `cubicecho-backend` (`cubicecho/skills/backend/` on the NAS for now). When this skill says "the `cubicecho-backend` skill's X.md", that is where to look.
+
+The kit's API reference ships in the package: `node_modules/@cubicecho/server-kit/llms.txt` and `_agents/docs/`. This skill says how the pieces are wired into a server and why; the reference says what each function takes.
+
+## Which file for which job
+
+| Task | Entry | Load |
+|---|---|---|
+| `index.ts` and `createApp`: boot order, `prepareDatabase`, `/healthz`, the static handler, the body cap, the Yoga handler, shutdown | `/db`, `/http`, `/graphql` | [boot.md](boot.md) |
+| Tables: `id()`, `moment()`, `timestamps()`, `singleton()`, which rows get an id, the better-auth tables, `connectionOptions`, Postgres 18 | `/columns`, `/db` | [database.md](database.md) |
+| Sign-in: `authPreset`, `signInPlugins`, sessions, setting up a new instance, device links and recovery, better-auth served as GraphQL, the throttle, API keys, the auth secret | `/auth` | [auth.md](auth.md) |
+| OIDC sign-in and pairing a provider from a setup URL, who may pair, `mountAuthRedirects` | `/auth`, `/http` | [sso.md](sso.md), after auth.md |
+| Errors a client reads, `ErrorCode`, masking and the logger, zod with `parseOrThrow`, page size, depth and cost | `/graphql` | [graphql.md](graphql.md) |
+| The `/mcp` door: `toolOptions`, `contextFromRequest`, `MCP_DEFAULTS`, budgets | `/mcp` | [mcp.md](mcp.md) |
+| A limit, timeout, size or lifetime: the kit's `<CONCEPT>_DEFAULTS` groups and the server's own | all | [defaults.md](defaults.md) |
+| The tests the kit registers, and the tests that hold what a server wires | `/testing` | [testing.md](testing.md) |
+| Putting an existing server on the kit, upgrading the kit, or changing the kit | — | [adopting.md](adopting.md) |
+
+A new server needs the `cubicecho-backend` skill's archetype file, then boot, database, auth, sso, graphql, defaults and testing here.
+
+## Versions
+
+One set for every server. The kit has the singletons as peers, so npm refuses a server outside these ranges. What only one entry needs is an optional peer that the server installs itself: `postgres` for `/db`; `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing` for `/auth`; `@cubicecho/graphql-mcp` for `/mcp`.
+
+| Package | Version |
+|---|---|
+| `@cubicecho/server-kit` | ^0.8 |
+| Node | 26 |
+| Postgres / PGlite (tests) | 18 or later / ^0.5 |
+| `drizzle-orm`, `drizzle-kit` | `1.0.0-rc.5`, exact |
+| `@vantreeseba/drizzle-graphql` | ^19 |
+| `postgres` | ^4 (^3.4 is still accepted; it ends the process when a connection drops mid-transaction) |
+| `graphql` | 16 |
+| `graphql-yoga` | ^6 |
+| `express` | 5 |
+| `better-auth`, `@better-auth/sso`, `@better-auth/api-key` | ^1.7.28 |
+| `@cubicecho/better-auth-oidc-pairing` | ^1.1 |
+| `@cubicecho/graphql-better-auth` | ^1.1 |
+| `@cubicecho/graphql-mcp` (with `/mcp`) | ^3.1 |
+| `zod` | 4 |
+| `nodemailer` (an optional dependency) | ^10 |
+| `vitest` | 5 |
+| `typescript` | 7 |
+
+- **A version changes here first, then in the kit's peers, then in each server.** A server doesn't move a singleton on its own, and never installs with `--legacy-peer-deps`, which drops packages better-auth needs.
+- **Adopting any part of the kit means the whole set.** See adopting.md.
+- `graphql` 17 and PGlite 0.6 are out and have not been tried. Don't move to either in passing.
+
+## What the kit holds a server to
+
+Each rule is stated once here; the file it names has the detail and the code.
+
+- **Code two servers need is in the kit, and a server never copies it.** Where a server needs the kit to do more, change the kit (adopting.md, "Changing the kit"). Something only one server needs stays in that server.
+- **Boot prepares Postgres before it migrates.** `prepareDatabase` waits with capped backoff, creates a missing database, and refuses a server older than 18 or missing an extension, before anything is changed. A `DatabaseBootError` is printed as a sentence; anything else keeps its stack. See boot.md.
+- **Build the app, don't run it.** `createApp(deps)` returns the Express app with no listen and no side effects. index.ts is boot only, and ends in `stopOnSignals(server, { after: closeDatabase })`. See boot.md.
+- **Every entity has a UUIDv7 `id()`**, from Postgres's `uuidv7()`. A join table and derived data go without. A secret is never an id. `checkSchemaConventions` holds it. See database.md.
+- **People sign in with a link or a provider, never a password**, through `authPreset` and `signInPlugins`, with sessions in Postgres. better-auth's endpoints are served as GraphQL; its REST routes are not mounted. See auth.md.
+- **A new instance is set up in the app, with a code**: `SETUP_CODE`, or one the server makes up and logs once; `OPEN_SETUP=true` opts out for 15 minutes after a start. Every server also has device links and a recovery command. No link is ever logged. See auth.md.
+- **Sign-in is throttled by the kit.** Every sign-in operation calls `throttle(ctx, flow, email?)` first. `ctx.ip` is only right when `TRUST_PROXY` is. See auth.md.
+- **OIDC sign-in, with pairing from the app, is on by default.** Leaving it out is `oidc: false` with a reason. See sso.md.
+- **Codes everywhere.** A failure a client reads is a coded `GraphQLError` from the kit's helpers, a member of `ErrorCode`; everything else is masked by Yoga and logged by `graphqlLogger`. Rows the caller doesn't own are `NOT_FOUND`, never `FORBIDDEN`. Caught values are read with `errorMessage(error)`. See graphql.md.
+- **Every query is bounded**: `limits` and `complexity: true` in buildSchema, `useOperationLimits()` on every Yoga, and the `HTTP_DEFAULTS.bodyLimit` cap on `/graphql` and `/mcp`. See graphql.md and boot.md.
+- **Tunables live in `defaults.ts`.** A group the kit owns is overridden where the thing is built, never copied. See defaults.md.
+- **`/healthz` is `{ ok, version }`**, 503 when Postgres doesn't answer, and never says why. See boot.md.
+- **The kit's checks run in every server's tests**: `checkSchemaConventions`, `checkPostgresVersion`, and `checkMcpBudget` where there is `/mcp`. See testing.md.
+
+## Before you finish
+
+The TS skill's `npm run check && npm test`. A schema change also needs `npm run db:generate` and the migration committed. A change to the kit itself also needs its page in `_agents/docs/` and the file here that uses it.

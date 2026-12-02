@@ -1,0 +1,87 @@
+# The MCP door
+
+How a server opens `/mcp` beside `/graphql` with `/mcp` from the kit and `@cubicecho/graphql-mcp`, and what bounds it.
+
+**Contents:** [mcp/endpoint.ts](#mcpendpointts) · [Mounting it](#mounting-it) · [Limits on this door](#limits-on-this-door) ·
+[Budgets and hygiene](#budgets-and-hygiene)
+
+Standard in services; optional in apps (an app may expose a read-only `/mcp`). **One schema instance, two doors.** Permissions live on the schema (graphql-casl, the `cubicecho-backend` skill's permissions.md), so they hold for both. The MCP tool list only decides what an agent is *told about*, not what it can *reach*.
+
+## mcp/endpoint.ts
+
+```ts
+import { createHttpHandler, type McpHttpHandler } from '@cubicecho/graphql-mcp';
+import { contextFromRequest, toolOptions } from '@cubicecho/server-kit/mcp';
+import type { GraphQLSchema } from 'graphql';
+import pkg from '../../package.json' with { type: 'json' };
+import type { ContextFactory } from '../core/context.ts';
+
+/** What an agent is offered. A listing, not a lock (permissions.ts is the lock). */
+export const TOOLS = [
+  'Query.tasks', 'Query.runs', 'Query.runEvents',
+  'Mutation.createTask', 'Mutation.updateTaskSingle', 'Mutation.deleteTaskSingle', 'Mutation.runTask',
+];
+
+/** Orientation for generated fields, which only describe themselves as "the `tasks` query". Keyed by tool name. */
+const HINTS: Record<string, string> = {
+  tasks: 'Every task: its prompt, model and whether it is enabled. Filter any column: `where: { name: { eq: "x" } }`.',
+  create_task: 'Adds a task. It will not fire until it has a trigger. Call `run_task` to run it now.',
+};
+
+/**
+ * Builds the MCP handler over the permissioned schema.
+ *
+ * @param schema - The same instance /graphql serves.
+ * @param contextFor - The context factory /graphql uses, so identity matches.
+ * @returns An Express-compatible handler with `close()`.
+ */
+export function createMcpHandler(schema: GraphQLSchema, contextFor: ContextFactory): McpHttpHandler {
+  return createHttpHandler({
+    ...toolOptions({ hints: HINTS }),
+    schema,
+    name: '<service>',
+    version: pkg.version,
+    contextFromRequest: contextFromRequest(contextFor),
+    include: TOOLS,
+    // updateTaskSingle → update_task
+    toolName: (field) => snakeCase(field.name.replace(/Single$/, '')),
+  });
+}
+```
+
+- **`contextFromRequest` copies the headers and Express's `req.ip` into the factory `/graphql` uses**, so a key or a session means the same on both doors. Don't write `toHeaders` or `clientIp` again; the kit's `toHeaders` is in `/http`.
+- **`toolOptions`** sets `MCP_DEFAULTS.selectionDepth` (1), the read-only and destructive hints from the create, update and delete prefixes, explicit nulls on writes only, and the hints above descriptions. An option written after the spread replaces it.
+- **It drops filters and orders on other tables**, to-one ones too. An agent that needs to filter by a related row gets a hand-written field, or filters by the foreign key column.
+- A listing still over budget drops rarer column operators too: an `inputField` after the spread that answers for `*Filter` parents and otherwise calls `toolOptions(...).inputField` (ai-router's `admin/server.ts`).
+- **The rename order:** the driver filters by `include` *before* it renames, so `include` names GraphQL fields (`Mutation.createTask`) while `hints` and clients see the tool name (`create_task`).
+- Where an option of your own is still needed, use graphql-mcp's vocabularies (`MutationHints`, `NullBranches`, `OperationKind`), not bare strings.
+- `TOOLS` and `HINTS` say what the door offers, so they are code, not settings, and stay here.
+- `@cubicecho/graphql-mcp` is the server's own dependency, in the range the kit names.
+
+## Mounting it
+
+`app.all('/mcp', express.json({ limit: HTTP_DEFAULTS.bodyLimit }), handler)`, before the static handler (boot.md, "In a service").
+
+- **`app.all`, not `app.post`:** clients also send GET and DELETE to the same path, and with `post` those get an Express HTML 404.
+- The same body cap as `/graphql`, never a bare `express.json()`. On plain `node:http`, parse the body yourself with the same cap.
+- Close it (`await handler.close()`) in `stopOnSignals`'s `after`, before the pool.
+
+## Limits on this door
+
+`/mcp` executes against the schema directly, not through Yoga, so `useOperationLimits` never sees an MCP call. What bounds it instead:
+
+- drizzle-graphql's `limits` live in the resolvers, so `OPERATION_LIMIT_DEFAULTS.defaultPageSize` and `maxPageSize` hold here as on `/graphql`.
+- graphql-mcp builds each tool's selection itself, and `selectionDepth` keeps it shallow. An agent can't send its own document, so there is no depth or alias attack.
+- `HTTP_DEFAULTS.bodyLimit`, above.
+
+**Don't raise `selectionDepth` to make up for a missing field**: add a hand-written field or a narrower tool. The exception is a derived field that is an object, such as ethos's `Habit.current`: depth 1 drops it, so ethos passes 2, as a member of its own override group with that reason.
+
+## Budgets and hygiene
+
+- **Size budgets:** one tool's entry is at most `MCP_DEFAULTS.maxToolSchemaChars` (40,000), the whole `tools/list` at most `maxToolListChars` (250,000). A test holds both through a real client: `checkMcpBudget(async () => (await client.listTools()).tools)` (testing.md). Prune with `include`, `inputField` and `selectionDepth` rather than changing the GraphQL schema. Raising a budget needs a reason in the commit message; override it as the second argument of `mcpProblems`, never by copying `MCP_DEFAULTS`.
+- **Every hand-written field has a GraphQL `description`.** It *is* the tool documentation. Prose that mentions another tool uses its MCP name (`run_task`).
+- Anything an agent can't subscribe to needs a snapshot query (`runEvents` as a query that returns the events so far).
+- Leave download-shaped fields (exports, blobs) out of `include`.
+- **Leave out every field that answers with a credential or changes how people sign in**: `exclude: ['Query.getSession', 'Query.listSessions']`, and none of `ssoSetup`, `pairSso`, `unpairSso` or the sign-in operations in `include`.
+- Agents authenticate with `x-api-key` (auth.md). An anonymous call reaches the permission layer and is refused, exactly as over `/graphql`.
+- Lines from this door carry the `[mcp]` tag. Never log keys, or tool arguments that may carry secrets.

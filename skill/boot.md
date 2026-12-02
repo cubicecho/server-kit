@@ -1,0 +1,294 @@
+# Boot and the Express app
+
+How a server's `index.ts`, its db client and `createApp` are wired from `/db`, `/http` and `/graphql`.
+
+**Contents:** [The db client](#the-db-client) · [index.ts: boot only](#indexts-boot-only) ·
+[http/app.ts: build the app, don't run it](#httpappts-build-the-app-dont-run-it) ·
+[graphql/handler.ts](#graphqlhandlerts) · [Shutdown](#shutdown) · [Health and static files](#health-and-static-files) ·
+[In a service](#in-a-service)
+
+Paths are an app's (`server/src/`, and a `db` workspace). A service is one package with the same folders under `server/`; the `cubicecho-backend` skill's app.md and service.md have the layouts.
+
+## The db client
+
+```ts
+// db/src/index.ts (a service: server/db/client.ts)
+import { connectionOptions } from '@cubicecho/server-kit/db';
+import { POOL_DEFAULTS } from './defaults.ts';
+import { relations } from './relations.ts';
+
+const url = process.env.DATABASE_URL ?? '';
+if (url === '') {
+  throw new Error('DATABASE_URL is not set. Set it in .env, for example postgres://app:app@localhost:5432/app.');
+}
+
+const isProduction = process.env.NODE_ENV === 'production';
+const { drizzle } = await import('drizzle-orm/postgres-js');
+
+/** The app's Drizzle client. Doesn't connect until the first query. */
+export const db = drizzle({ connection: { url, ...connectionOptions(url, isProduction) }, relations });
+export type DB = typeof db;
+
+/**
+ * Closes the pool at shutdown, after the server has drained.
+ *
+ * @returns Resolves once every connection is closed. Queries still running are cancelled after `closeTimeoutSeconds`.
+ */
+export const closeDatabase = (): Promise<void> => db.$client.end({ timeout: POOL_DEFAULTS.closeTimeoutSeconds });
+```
+
+- **`connectionOptions` drops migration notices, and forces TLS in production to a host that is not private.** `requiresSsl` is false for localhost, a dotless name (a compose service), a private address or suffix (`.lan`, `.local`, `.internal`, `.home.arpa`), and a URL with its own `sslmode`. Self-hosters on a NAS must not need certificates.
+- postgres-js doesn't connect until the first query, which is why codegen and Docker builds work with a placeholder `DATABASE_URL`.
+- `POOL_DEFAULTS` (`closeTimeoutSeconds: 5`) is the server's own group (defaults.md). Reaching Postgres is the kit's `DATABASE_DEFAULTS`.
+- Tests don't call `closeDatabase`: each file closes its own PGlite (the `cubicecho-backend` skill's testing.md).
+
+## index.ts: boot only
+
+```ts
+import './core/preflight.ts';
+
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { closeDatabase, db } from '@cubicecho/<app>-db';
+import { createSetupGate, isSetUp, setupNotice } from '@cubicecho/server-kit/auth';
+import { DatabaseBootError, prepareDatabase } from '@cubicecho/server-kit/db';
+import { stopOnSignals } from '@cubicecho/server-kit/http';
+import { migrate } from 'drizzle-orm/postgres-js/migrator';
+import { createAuth } from './auth/better-auth.ts';
+import { appUrl, databaseUrl, dbConnectTimeoutMs, isProduction, oidcConfig, openSetup, port, setupCode } from './core/config.ts';
+import { createAppPubSub } from './graphql/pubsub.ts';
+import { createApp } from './http/app.ts';
+
+/** Every interface. The container's port mapping decides who can reach it. */
+const LISTEN_HOST = '0.0.0.0';
+
+// Captured first: an open setup closes a fixed time from here (auth.md).
+const startedAt = new Date();
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+// Before migrating, so a server that is too old is refused with nothing changed.
+try {
+  await prepareDatabase(db, { url: databaseUrl(), isProduction: isProduction(), connectTimeoutMs: dbConnectTimeoutMs() });
+} catch (error) {
+  if (error instanceof DatabaseBootError) {
+    console.error(`[db] ${error.message}`);
+    process.exit(1);
+  }
+  throw error;
+}
+
+// At boot, so `docker compose up` on a fresh volume is the whole install.
+await migrate(db, { migrationsFolder: join(__dirname, '../../db/drizzle') });
+
+const pubsub = createAppPubSub();
+const setupGate = createSetupGate({ code: setupCode(), open: openSetup(), startedAt });
+const auth = createAuth(db, { pinned: oidcConfig(), setupGate });
+// The pairing plugin reads the providers at its first request. This finds a bad table now (sso.md).
+await auth.api.listOidcProviders({ headers: new Headers() });
+const needsSetup = (await isSetUp(auth)) === false;
+const app = createApp({ db, auth, pubsub, staticDir: join(__dirname, '../../app/dist') });
+
+const server = app.listen(port(), LISTEN_HOST, () => {
+  console.log(`[server] ready at ${appUrl()}`);
+  if (needsSetup) {
+    // Holds the code when the server made it up. The only place it is written.
+    console.log(`[setup] ${setupNotice(setupGate)}`);
+  }
+});
+stopOnSignals(server, { after: closeDatabase });
+```
+
+`prepareDatabase`:
+
+- **Too old refuses, newer warns.** The minimum is the kit's `MIN_POSTGRES_MAJOR`, 18. Nothing is created or changed on a server before it has been checked.
+- **A server with an extension lists it:** `extensions: ['vector']`. It asks what the server *can* create, since the migration creates it. Compose and CI use an image that ships it (`pgvector/pgvector:pg18`), and PGlite gets it in its constructor in tests.
+- A wrong password is not retried: waiting won't fix config. Only a `DatabaseBootError` is printed as a sentence; anything else is a bug and keeps its stack.
+- `dbConnectTimeoutMs()` falls back to `DATABASE_DEFAULTS.connectTimeoutMs` when `DB_CONNECT_TIMEOUT_MS` is unset.
+- Preflight checks configuration only. Postgres coming up after the app is normal, which is why reachability is `prepareDatabase`'s job.
+
+index.ts has no logic worth a unit test. Everything it wires is a factory that takes its dependencies, and the CI `boot` job (the `cubicecho-backend` skill's deploy.md) is what tests this file.
+
+## http/app.ts: build the app, don't run it
+
+`createApp` takes everything it talks to and returns the Express app. It doesn't listen, migrate or start timers, so a test builds the real app against PGlite and drives it over HTTP (testing.md).
+
+```ts
+import type { DB } from '@cubicecho/<app>-db';
+import { createRateLimiter, type RateLimiter } from '@cubicecho/server-kit/auth';
+import { checkHealth, createStaticHandler, HTTP_DEFAULTS, HttpStatus, mountAuthRedirects } from '@cubicecho/server-kit/http';
+import express, { type Express } from 'express';
+import type { Auth } from '../auth/better-auth.ts';
+import { appUrl, serverUrl, trustProxy, version } from '../core/config.ts';
+import { createGraphQLHandler } from '../graphql/handler.ts';
+import { type AppPubSub, createAppPubSub } from '../graphql/pubsub.ts';
+
+/** What the app talks to. Tests pass PGlite and a test auth. */
+export interface AppDeps {
+  db: DB;
+  auth: Auth;
+  /**
+   * Subscription bus. Pass it when background work publishes too.
+   * @defaultValue `createAppPubSub()`
+   */
+  pubsub?: AppPubSub;
+  /**
+   * Sign-in throttle. Tests pass a tighter one.
+   * @defaultValue `createRateLimiter()`
+   */
+  limiter?: RateLimiter;
+  /** The built SPA's directory. Left out in tests. */
+  staticDir?: string;
+}
+
+/**
+ * Builds the Express app: /graphql, /healthz, the OIDC redirects and the SPA.
+ *
+ * @param deps - What the app talks to.
+ * @returns The app, not listening.
+ */
+export function createApp({ db, auth, pubsub = createAppPubSub(), limiter = createRateLimiter(), staticDir }: AppDeps): Express {
+  const app = express();
+  // Which proxy hops may set X-Forwarded-For. `req.ip` feeds the rate limiter.
+  app.set('trust proxy', trustProxy());
+  const graphql = createGraphQLHandler({ db, auth, pubsub, limiter });
+
+  // Yoga reads a body Express already parsed, so this is where the size cap goes. Over it: 413.
+  app.use(graphql.graphqlEndpoint, express.json({ limit: HTTP_DEFAULTS.bodyLimit }));
+  // `all`, not `use`: a mounted `use` strips the path, and Yoga matches graphqlEndpoint itself.
+  app.all(graphql.graphqlEndpoint, (req, res) => graphql(req, res));
+  // Before the static handler, whose SPA fallback would answer 200 while the database is down.
+  app.get('/healthz', async (_req, res) => {
+    const health = await checkHealth(db, version());
+    const status = health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable;
+    res.status(status).json(health);
+  });
+  // Always, because a provider can be paired while the server runs (sso.md).
+  mountAuthRedirects(app, { auth, serverUrl: serverUrl(), appUrl: appUrl() });
+  if (staticDir !== undefined) {
+    app.use(createStaticHandler(staticDir));
+  }
+  return app;
+}
+```
+
+- `express.json` only parses `application/json`, which is what every client sends. Don't add parsers for other types. Uploads get their own route with their own limit.
+- **Never a bare `express.json()`**: its 100 kB default is an accident, not a decision. `/mcp` sits behind the same `HTTP_DEFAULTS.bodyLimit` (mcp.md).
+- **CORS:** the SPA is same-origin in production, so leave `cors()` out. A separate origin gets `cors({ origin: [appUrl()] })`. Replace any bare `cors()` you find.
+
+## graphql/handler.ts
+
+```ts
+import { graphqlLogger, REQUEST_ID, useOperationLimits } from '@cubicecho/server-kit/graphql';
+import type { Request } from 'express';
+import { createYoga } from 'graphql-yoga';
+import { isProduction } from '../core/config.ts';
+import { type Context, type ContextDeps, createContextFactory } from '../core/context.ts';
+import { createSchema } from './build-schema.ts';
+
+/** What Express hands Yoga alongside the fetch Request. */
+interface ServerContext {
+  /** The Express request. Absent when a test calls `yoga.fetch`. */
+  req?: Request;
+}
+
+/**
+ * Builds the Yoga handler for /graphql.
+ *
+ * @param deps - The database, auth, subscription bus and sign-in throttle.
+ * @returns The Yoga instance, callable as Express middleware.
+ */
+export function createGraphQLHandler(deps: ContextDeps) {
+  const { schema } = createSchema(deps.db);
+  const contextFor = createContextFactory(deps);
+  return createYoga<ServerContext, Context>({
+    schema,
+    graphqlEndpoint: '/graphql',
+    graphiql: isProduction() === false,
+    // Masked errors are logged here with their real cause (graphql.md).
+    logging: graphqlLogger,
+    requestId: REQUEST_ID,
+    plugins: [useOperationLimits()],
+    // Express's view of the client address, which honors `trust proxy`.
+    context: ({ request, req }) => contextFor(request.headers, req?.ip),
+  });
+}
+```
+
+- **Every `createYoga` passes `logging: graphqlLogger` and `requestId: REQUEST_ID`.** Yoga 6 has no `YogaLogger` type, and the object of four functions Yoga 5 took now fails every request with "log.child is not a function". Yoga also trusts an incoming `x-request-id` unless told not to.
+- `createGraphQLHandler` leaves its return type to inference: Yoga's server type is long, and nothing outside app.ts names it.
+- `createContextFactory` and `Context` are in core/context.ts (auth.md, "Context").
+
+## Shutdown
+
+`docker stop`, a redeploy and Ctrl-C all send a signal. Without a handler, Node ignores SIGTERM as PID 1, Docker waits its 10 s and kills it, and whatever was in flight is cut off. `stopOnSignals` stops accepting connections, lets running requests finish, closes what they used, and exits within `HTTP_DEFAULTS.shutdownDeadlineSeconds` (8). A second signal exits at once.
+
+- `before` stops starting new work (timers, queue pollers) as soon as the signal arrives. `after` closes what requests were using (MCP sessions, the pool) once the server has drained. A third argument overrides the two timings.
+- Keep the handle `app.listen` returns. It is the only way to drain.
+- The Dockerfile's `CMD` stays in exec form, `["node", "server/src/index.ts"]`, so node gets the signal. `npm start` or `sh -c` swallow it.
+- Background work that `before` stops must tolerate being cut off mid-item: its queue lives in a table, so the next boot resumes it.
+- Register it before any long boot-time work (draining a queue), so a stop during that work still shuts down cleanly.
+
+## Health and static files
+
+- **`/healthz` answers `{ ok, version }` and never says why it is not ok.** Anyone may ask, and a driver's error names hosts. `checkHealth` round-trips to Postgres and logs the error with its cause, so monitoring that wants the reason reads the log.
+- `createStaticHandler` serves the built app: `/assets/` and `/_expo/` files are kept for a year, and one that is gone is a 404. Any other path that is not a file is `index.html`.
+- **It answers every path**, so `/healthz`, `/mcp` and `mountAuthRedirects` are mounted before it.
+
+## In a service
+
+One package, and `/mcp` beside `/graphql`. `createApp` returns the MCP handler too, so shutdown can close its sessions:
+
+```ts
+export function createApp({ dist, limiter = createRateLimiter(), ...deps }: AppDeps): BuiltApp {
+  const app = express();
+  app.set('trust proxy', trustProxy());
+  // Already wrapped by applyPermissions. One instance, shared with /mcp.
+  const { schema } = createSchema(deps.db);
+  const contextFor = createContextFactory({ ...deps, limiter });
+  const yoga = createYoga<{ req?: express.Request }, Context>({
+    schema,
+    graphqlEndpoint: '/graphql',
+    graphiql: isProduction() === false,
+    logging: graphqlLogger,
+    requestId: REQUEST_ID,
+    plugins: [useOperationLimits()],
+    context: ({ request, req }) => contextFor(request.headers, req?.ip),
+  });
+  const mcp = createMcpHandler(schema, contextFor);
+
+  // One cap for both doors.
+  const json = express.json({ limit: HTTP_DEFAULTS.bodyLimit });
+  app.use(yoga.graphqlEndpoint, json);
+  app.all(yoga.graphqlEndpoint, (req, res) => yoga(req, res));
+  app.all('/mcp', json, mcp);
+  mountAuthRedirects(app, { auth: deps.auth, serverUrl: serverUrl(), appUrl: appUrl() });
+  app.get('/healthz', async (_req, res) => {
+    const health = await checkHealth(deps.db, version());
+    res.status(health.ok ? HttpStatus.Ok : HttpStatus.ServiceUnavailable).json(health);
+  });
+  if (dist !== undefined) {
+    app.use(createStaticHandler(dist));
+  }
+  return { app, mcp };
+}
+```
+
+```ts
+// index.ts, after prepareDatabase, migrate and createAuth as above
+const runs = createRunBus();
+const { app, mcp } = createApp({ db, auth, runs, dist: path.join(ROOT, 'dist') });
+const server = app.listen(port(), () => console.log(`[server] ready at http://localhost:${port()}/graphql`));
+
+// Background work starts after listen. Its queues live in tables, so a restart resumes them.
+const scheduler = startScheduler({ db, runs });
+stopOnSignals(server, {
+  before: () => scheduler.stop(),
+  after: async () => {
+    await mcp.close();
+    await closeDatabase();
+  },
+});
+await drainQueue({ db, runs });
+```
+
+The run bus, the scheduler and `createMcpHandler` are the server's own (the `cubicecho-backend` skill's realtime.md, and mcp.md here).
