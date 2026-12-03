@@ -111,7 +111,7 @@ Updates and deletes put `userId` in the `WHERE` too, so "someone else's id" and 
 A generated schema is a query language over every table, unbounded by default. `todos(limit: 1000000)` pulls a table, and `projects { todos { project { todos { ... } } } }` multiplies it. Every server has all three bounds, and every number is a member of `OPERATION_LIMIT_DEFAULTS`:
 
 1. **Page size**, in buildSchema: `limits: { defaultLimit: defaultPageSize, maxLimit: maxPageSize }` (50 and 500). A larger `limit` is refused with `DRIZZLE_LIMIT_EXCEEDED`. Per table with `limits.tables`; to-many relations their own smaller page with `limits.relations`, so `projects { todos }` is priced at a relation's page per project. Leave `clampToMax` off: a silently short page looks like the end of the data.
-2. **Cost**: `complexity: true` in buildSchema (on by default, and stated so nobody turns it off) puts each field's cost on `extensions.complexity`. A list costs its page size times one row. `useOperationLimits` prices each operation with its own variables and refuses it over `maxCost` (10,000).
+2. **Cost**: `complexity: true` in buildSchema (on by default, and stated so nobody turns it off) puts each field's cost on `extensions.complexity`. A list costs its page size times one row. `useOperationLimits` prices each operation with its own variables and refuses it over `maxCost` (10,000). One with more selections than the pricer walks (10,000, which fragments spread many times reach in a short document) is refused too, never let through unpriced.
 3. **Depth and aliases**: graphql-armor's `maxDepth` (8) and `maxAliases` (15), so an absurd document is refused before it is priced.
 
 ```ts

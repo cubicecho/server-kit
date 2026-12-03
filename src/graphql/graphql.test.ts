@@ -140,6 +140,8 @@ describe('useOperationLimits, over HTTP on Yoga 6', () => {
     ['too deep', `{ node { ${nested(maxDepth + 1)} } }`],
     ['too aliased', `{ ${Array.from({ length: maxAliases + 1 }, (_, n) => `a${n}: node { id }`).join(' ')} }`],
     ['too costly', `{ node { id } list(limit: ${maxCost}) { id list(limit: 2) { id } } }`],
+    // Every field is free, so only the count of selections can refuse it: past the 10,000 the pricer will walk.
+    ['too big to price', `{ node { ${'...F '.repeat(100)}} } fragment F on Node { ${'__typename '.repeat(101)}}`],
   ])('refuses one that is %s as a 400, and runs nothing', async (_name, query) => {
     const { status, text } = await send(query);
     expect(status).toBe(400);
