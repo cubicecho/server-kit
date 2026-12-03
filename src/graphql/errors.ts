@@ -85,11 +85,46 @@ export function requireAuth(context: { userId?: string | null }): string {
 }
 
 /**
- * Reads the message of any caught value.
+ * Reads what one error says about itself, without its causes.
+ *
+ * @param error - Anything that was thrown, or a cause.
+ * @returns Its message. An AggregateError with none speaks for its errors, and an Error with none gives its code or name.
+ */
+function ownMessage(error: unknown): string {
+  if (error instanceof AggregateError && error.message === '') {
+    const inner: unknown[] = error.errors;
+    return [...new Set(inner.map(ownMessage))].join(', ');
+  }
+  if (error instanceof Error) {
+    const code = 'code' in error && typeof error.code === 'string' ? error.code : undefined;
+    return error.message || code || error.name;
+  }
+  return String(error);
+}
+
+/**
+ * Reads the message of any caught value, with the chain of causes behind it.
+ *
+ * @remarks
+ * Drizzle wraps a failed connect as "Failed query: select 1", with the driver's ECONNREFUSED on `cause`, so the outer
+ * message alone hides why. Only messages are read: never a driver's `detail`, nor a query error's `query` or `params`.
  *
  * @param error - Whatever was thrown.
- * @returns `error.message` for an Error, otherwise the value as text.
+ * @returns Each message in the `cause` chain, outermost first, joined with ": ", each said once. A value with none is
+ * given as text.
  */
 export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  const messages: string[] = [];
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  while (current !== undefined && current !== null && seen.has(current) === false) {
+    seen.add(current);
+    const message = ownMessage(current);
+    const isNew = message !== '' && messages.includes(message) === false;
+    if (isNew) {
+      messages.push(message);
+    }
+    current = current instanceof Error ? current.cause : undefined;
+  }
+  return messages.length === 0 ? String(error) : messages.join(': ');
 }
