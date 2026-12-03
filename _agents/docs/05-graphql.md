@@ -23,6 +23,6 @@ const yoga = createYoga({
 - `refuseField` is graphql-casl's `fallbackError`: a denied field is `FORBIDDEN` with `Not allowed to call Type.field.`. The kit doesn't import graphql-casl, so it needs no peer.
 - `parseOrThrow(schema, value)` takes a zod 4 schema and throws `BAD_USER_INPUT` with its first issue.
 - `requireAuth(context)` returns `context.userId`, or throws `UNAUTHENTICATED`.
-- `graphqlLogger` prints a masked error once, with its path, its cause and the stack. A failed query is printed without its parameters or the driver's `detail`.
+- `graphqlLogger` prints a masked error once, with its path, its cause and the stack. A failed query is printed without its parameters or the driver's `detail`, whether it is a cause, a `GraphQLError`'s `originalError`, or repeated in a wrapper's message.
 - `REQUEST_ID` gives each request an id of the server's own. It is in the log line of a masked error and in the `x-request-id` response header.
 - In tests, alias `graphql` to `node_modules/graphql/index.js`: Vitest otherwise loads its two builds.

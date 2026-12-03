@@ -41,7 +41,7 @@ Clients branch on `extensions.code`, never on the message. Yoga masks every non-
 
 Yoga logs each error it masks, with its original cause, through its `logging` option. That line is the only record of what actually broke.
 
-- **Every Yoga passes `logging: graphqlLogger` and `requestId: REQUEST_ID`** (boot.md). The logger tags lines `[graphql]`, prints the masked error's path, cause and stack, and prints warnings and errors only, whatever `LOG_LEVEL` and `DEBUG` say. A failed query is logged without its parameters or Postgres's `detail`, which carry what people typed.
+- **Every Yoga passes `logging: graphqlLogger` and `requestId: REQUEST_ID`** (boot.md). The logger tags lines `[graphql]`, prints the masked error's path, cause and stack, and prints warnings and errors only, whatever `LOG_LEVEL` and `DEBUG` say. A failed query is logged without its parameters or Postgres's `detail`, which carry what people typed, however it was wrapped: in a `cause`, in a `GraphQLError`'s `originalError`, or in a wrapper's message that repeats it.
 - **Never `logging: false`.** It silences masked errors too, and a production failure leaves no trace.
 - **Never log operation variables or resolver arguments**, in a plugin, a resolver or a hook. Sign-in variables carry tokens, and other inputs carry whatever users typed. Log ids and counts.
 - Coded errors aren't logged: they are expected outcomes, and a flood of `NOT_FOUND` lines would bury real failures.

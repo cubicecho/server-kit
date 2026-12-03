@@ -1,8 +1,11 @@
 import { inspect } from 'node:util';
+import { PGlite } from '@electric-sql/pglite';
 import { DrizzleQueryError } from 'drizzle-orm';
+import { pgTable, text } from 'drizzle-orm/pg-core';
+import { drizzle } from 'drizzle-orm/pglite';
 import { buildSchema, GraphQLError, isObjectType, parse } from 'graphql';
 import { createSchema, createYoga } from 'graphql-yoga';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
   assertWithinLimits,
@@ -20,6 +23,15 @@ import {
 const { maxAliases, maxDepth, maxCost } = OPERATION_LIMIT_DEFAULTS;
 const ran = vi.fn();
 
+/** A table whose check refuses a long token, so a real insert fails with the row in the driver's `detail`. */
+const sessions = pgTable('sessions', { token: text('token').notNull() });
+const client = new PGlite('memory://');
+const db = drizzle({ client });
+
+beforeAll(async () => {
+  await client.exec('create table sessions (token text not null constraint short_token check (length(token) < 3))');
+});
+
 /**
  * What a driver throws for a duplicate, as drizzle passes it on.
  *
@@ -31,6 +43,18 @@ function queryError() {
     detail: 'Key (email)=(hunter2) already exists.',
   });
   return new DrizzleQueryError('insert into "users" values ($1)', ['x\n    at hunter2'], driver);
+}
+
+/**
+ * What a query error looks like when drizzle's `paramsInErrors` is on: its message carries the values.
+ *
+ * @returns The error.
+ */
+function queryErrorWithValues() {
+  const driver = Object.assign(new Error('duplicate key value violates unique constraint "users_email"'), {
+    code: '23505',
+  });
+  return new DrizzleQueryError('insert into "users" values ($1)', ['hunter2'], driver);
 }
 
 /**
@@ -53,6 +77,10 @@ function serve() {
         refused: String
         badQuery: String
         wrapped: String
+        rewrapped: String
+        deepWrapped: String
+        restated: String
+        realQuery: String
       }
       type Subscription {
         node: Node
@@ -73,6 +101,25 @@ function serve() {
         },
         wrapped: () => {
           throw new Error('could not save', { cause: queryError() });
+        },
+        // As a permission layer resolves a field: graphql-js wraps this one again, so the query is two levels down.
+        rewrapped: () => {
+          throw new GraphQLError('could not read', { originalError: queryError() });
+        },
+        // As drizzle-graphql hands a failed query on: a GraphQLError holding it, itself the cause of the app's error.
+        deepWrapped: () => {
+          throw new Error('could not list', {
+            cause: new GraphQLError('list failed', { originalError: queryError() }),
+          });
+        },
+        // As better-auth wraps one: its own message repeats the query error's, values and all.
+        restated: () => {
+          const failed = queryErrorWithValues();
+          throw new Error(`could not create the user: ${failed.message}`, { cause: failed });
+        },
+        realQuery: async () => {
+          await db.insert(sessions).values({ token: 'hunter2' });
+          return 'saved';
         },
         refused: () => {
           throw badInput('Title cannot be empty.');
@@ -200,14 +247,29 @@ describe('errors', () => {
     expect(log).not.toHaveBeenCalled();
   });
 
-  it.each(['badQuery', 'wrapped'])('logs %s without the values it carried', async (field) => {
+  it.each(['badQuery', 'wrapped', 'rewrapped', 'deepWrapped', 'restated'])(
+    'logs %s without the values it carried',
+    async (field) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      await send(`{ ${field} }`);
+      expect(log).toHaveBeenCalledTimes(1);
+      const printed = inspect(log.mock.calls, { depth: null });
+      expect(printed).not.toContain('hunter2');
+      expect(printed).toContain('insert into "users" values ($1)');
+      expect(printed).toContain('users_email" (23505)');
+      expect(printed).toContain('graphql.test.ts');
+    },
+  );
+
+  it('logs a real failed query without the row it was refused for', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    await send(`{ ${field} }`);
+    const { text } = await send('{ realQuery }');
+    expect(text).not.toContain('saved');
     expect(log).toHaveBeenCalledTimes(1);
     const printed = inspect(log.mock.calls, { depth: null });
     expect(printed).not.toContain('hunter2');
-    expect(printed).toContain('insert into "users" values ($1)');
-    expect(printed).toContain('users_email" (23505)');
+    expect(printed).toContain('insert into "sessions"');
+    expect(printed).toContain('short_token');
     expect(printed).toContain('graphql.test.ts');
   });
 

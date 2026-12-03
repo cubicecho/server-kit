@@ -4,6 +4,9 @@ import { Logger } from 'graphql-yoga';
 const TAG = '[graphql]';
 /** A line of a stack that names a place in the code. */
 const FRAME = /^\s+at /;
+/** Where drizzle keeps a class's name, which survives minifying, as `instanceof` across two copies of drizzle does not. */
+const ENTITY_KIND = Symbol.for('drizzle:entityKind');
+const QUERY_ERROR_KIND = 'DrizzleQueryError';
 
 /** What Yoga logs a line with. */
 interface LineAttributes {
@@ -13,10 +16,12 @@ interface LineAttributes {
   requestId?: unknown;
 }
 
-/** A query drizzle could not run. Its message and its `params` hold the values, which can be secrets. */
+/**
+ * A query drizzle could not run. Its `params`, and its message when `paramsInErrors` is on, hold the values, which can
+ * be secrets. Its cause is the driver's error, whose `detail` can hold the whole row.
+ */
 interface QueryError extends Error {
   query: string;
-  params: unknown[];
 }
 
 /**
@@ -73,17 +78,21 @@ function isLineAttributes(value: unknown): value is LineAttributes {
 }
 
 /**
- * Says whether an error is a query's. It goes by the shape, so that this entry does not import drizzle.
+ * Says whether an error is drizzle's failed query. It goes by drizzle's entity kind, so that this entry does not import
+ * drizzle: not by `params`, which drizzle leaves undefined unless `paramsInErrors` is set, and which a driver's own
+ * error can carry too (PGlite's does).
  *
  * @param error - Any error.
- * @returns Whether it carries a query and its parameters.
+ * @returns Whether drizzle threw it for a failed query.
  */
 function isQueryError(error: Error): error is QueryError {
-  return 'query' in error && 'params' in error && Array.isArray(error.params);
+  const kind: unknown = Reflect.get(error.constructor, ENTITY_KIND);
+  return kind === QUERY_ERROR_KIND && 'query' in error && typeof error.query === 'string';
 }
 
 /**
- * Lists an error and what caused it.
+ * Lists an error and what caused it. A GraphQLError's cause is its `originalError`: drizzle-graphql hands a failed
+ * query on inside one.
  *
  * @param error - The outermost error.
  * @returns Them, outermost first.
@@ -93,20 +102,25 @@ function causes(error: Error): Error[] {
   let next: unknown = error;
   while (next instanceof Error && chain.includes(next) === false) {
     chain.push(next);
-    next = next.cause;
+    next = next.cause ?? (next instanceof GraphQLError ? next.originalError : undefined);
   }
   return chain;
 }
 
 /**
  * Describes one error of a chain with a query in it, without any value the query carried. A driver's `detail` is one
- * too ("Key (email)=(…) already exists"), so only its message and code are read.
+ * too ("Key (email)=(…) already exists"), so only its message and code are read, and a wrapper that repeats a query
+ * error's message has it replaced by the query alone.
  *
  * @param error - The error.
+ * @param queries - The chain's failed queries.
  * @returns Its message and code, then where it was thrown.
  */
-function withoutValues(error: Error): string {
-  const message = isQueryError(error) ? `Failed query: ${error.query}` : error.message;
+function withoutValues(error: Error, queries: QueryError[]): string {
+  const message = queries.reduce(
+    (text, query) => text.replaceAll(query.message, `Failed query: ${query.query}`),
+    error.message,
+  );
   const code = 'code' in error && typeof error.code === 'string' ? ` (${error.code})` : '';
   const { stack = '' } = error;
   // After the message: a value in it can have a line that looks like a frame.
@@ -128,10 +142,29 @@ function withoutValues(error: Error): string {
  * @returns The error itself, or a description of it when printing it would print a query's parameters.
  */
 function printable(error: unknown): unknown {
-  if (error instanceof Error && causes(error).some(isQueryError)) {
-    return causes(error).map(withoutValues).join('\nCaused by: ');
+  if (error instanceof Error) {
+    const chain = causes(error);
+    const queries = chain.filter(isQueryError);
+    if (queries.length > 0) {
+      return chain.map((link) => withoutValues(link, queries)).join('\nCaused by: ');
+    }
   }
   return error;
+}
+
+/**
+ * Finds what an error was before GraphQL wrapped it. A field resolved through a wrapper of its own, such as a
+ * permission layer, arrives wrapped twice, and only the innermost error carries the cause and the real stack.
+ *
+ * @param error - A masked error.
+ * @returns The innermost original error.
+ */
+function rootCause(error: GraphQLError): unknown {
+  let cause: unknown = error.originalError;
+  while (cause instanceof GraphQLError && cause.originalError !== undefined) {
+    cause = cause.originalError;
+  }
+  return cause;
 }
 
 /**
@@ -145,7 +178,7 @@ function describe(error: unknown): unknown[] {
     return [];
   }
   const isMasked = error instanceof GraphQLError && error.originalError !== undefined;
-  return isMasked ? [error.path?.join('.') ?? '', printable(error.originalError)] : [printable(error)];
+  return isMasked ? [error.path?.join('.') ?? '', printable(rootCause(error))] : [printable(error)];
 }
 
 /**
