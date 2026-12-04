@@ -91,6 +91,18 @@ function isQueryError(error: Error): error is QueryError {
 }
 
 /**
+ * Says whether an error is Postgres's, as a driver reports it with no drizzle around it: postgres-js, pg and PGlite all
+ * give it a `severity` and a SQLSTATE `code`. Its `detail` can hold the whole row, and postgres-js and PGlite add the
+ * query's parameters to it too.
+ *
+ * @param error - Any error.
+ * @returns Whether a driver threw it for Postgres.
+ */
+function isDriverError(error: Error): boolean {
+  return 'severity' in error && typeof error.severity === 'string' && 'code' in error && typeof error.code === 'string';
+}
+
+/**
  * Lists an error and what caused it. A GraphQLError's cause is its `originalError`: drizzle-graphql hands a failed
  * query on inside one.
  *
@@ -108,7 +120,7 @@ function causes(error: Error): Error[] {
 }
 
 /**
- * Describes one error of a chain with a query in it, without any value the query carried. A driver's `detail` is one
+ * Describes one error of a chain with a query or a driver's error in it, without any value the query carried. A driver's `detail` is one
  * too ("Key (email)=(…) already exists"), so only its message and code are read, and a wrapper that repeats a query
  * error's message has it replaced by the query alone.
  *
@@ -139,13 +151,14 @@ function withoutValues(error: Error, queries: QueryError[]): string {
  * Picks what to print for an error.
  *
  * @param error - The error.
- * @returns The error itself, or a description of it when printing it would print a query's parameters.
+ * @returns The error itself, or a description of it when printing it would print a query's parameters or a row.
  */
 function printable(error: unknown): unknown {
   if (error instanceof Error) {
     const chain = causes(error);
     const queries = chain.filter(isQueryError);
-    if (queries.length > 0) {
+    const carriesValues = queries.length > 0 || chain.some(isDriverError);
+    if (carriesValues) {
       return chain.map((link) => withoutValues(link, queries)).join('\nCaused by: ');
     }
   }
