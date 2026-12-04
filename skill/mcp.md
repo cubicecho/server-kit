@@ -3,7 +3,8 @@
 How a server opens `/mcp` beside `/graphql` with `/mcp` from the kit and `@cubicecho/graphql-mcp`, and what bounds it.
 
 **Contents:** [mcp/endpoint.ts](#mcpendpointts) · [Mounting it](#mounting-it) · [Limits on this door](#limits-on-this-door) ·
-[Budgets and hygiene](#budgets-and-hygiene) · [A stateless door on the SDK](#a-stateless-door-on-the-sdk)
+[Budgets and hygiene](#budgets-and-hygiene) · [Both protocol eras](#both-protocol-eras) ·
+[A stateless door on the SDK](#a-stateless-door-on-the-sdk)
 
 Standard in services; optional in apps (an app may expose a read-only `/mcp`). **One schema instance, two doors.** Permissions live on the schema (graphql-casl, the `cubicecho-backend` skill's permissions.md), so they hold for both. The MCP tool list only decides what an agent is *told about*, not what it can *reach*.
 
@@ -86,6 +87,15 @@ export function createMcpHandler(schema: GraphQLSchema, contextFor: ContextFacto
 - **Leave out every field that answers with a credential or changes how people sign in**: `exclude: ['Query.getSession', 'Query.listSessions']`, and none of `ssoSetup`, `pairSso`, `unpairSso` or the sign-in operations in `include`.
 - Agents authenticate with `x-api-key` (auth.md). An anonymous call reaches the permission layer and is refused, exactly as over `/graphql`.
 - Lines from this door carry the `[mcp]` tag. Never log keys, or tool arguments that may carry secrets.
+
+## Both protocol eras
+
+The door serves MCP 2026-07-28 clients and 2025-era ones on one URL, through `@cubicecho/mcp-host` underneath graphql-mcp. The server writes nothing for it.
+
+- **Never write a protocol date.** The card's `supportedProtocolVersions` come from mcp-host through `mcpEndpoint`; a test that needs one names `MODERN_PROTOCOL_VERSION` or `SUPPORTED_PROTOCOL_VERSIONS` from `/mcp`.
+- **Tests connect on both eras**: `for (const era of BOTH_ERAS)` with `connectInProcess(handler, era)` from `@cubicecho/mcp-host/testing`, or a v2 `Client` with `versionNegotiation: { mode: 'auto' }` and `{ mode: 'legacy' }` over a real port where `req.ip` matters. `checkMcpBudget` takes either client's `listTools()`.
+- **Behaviour outside the core spec is an extension**, graphql-mcp's `extensions` option: an `McpExtension` (`/mcp` re-exports the type) with a reverse-DNS id such as `com.cubicecho/audit`. How to write one is the `cubicecho-mcp` skill.
+- **No `@modelcontextprotocol/*` in a server's package.json** unless it keeps its own per-POST transport (below). Types come from `@cubicecho/mcp-host`.
 
 ## A stateless door on the SDK
 

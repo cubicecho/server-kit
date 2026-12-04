@@ -40,7 +40,7 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 
 | Package | Version |
 |---|---|
-| `@cubicecho/server-kit` | ^0.13 |
+| `@cubicecho/server-kit` | ^0.19 |
 | Node | 26 |
 | Postgres / PGlite (tests) | 18 or later / ^0.5 |
 | `drizzle-orm`, `drizzle-kit` | `1.0.0-rc.5`, exact |
