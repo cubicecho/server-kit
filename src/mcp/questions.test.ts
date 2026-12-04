@@ -1,16 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import {
-  CallToolRequestSchema,
-  CancelledNotificationSchema,
-  ElicitRequestSchema,
-  type ElicitResult,
-  type JSONRPCResponse,
-  ListToolsRequestSchema,
-} from '@modelcontextprotocol/sdk/types.js';
+import { type ElicitResult, type JSONRPCResponse, McpServer, type ServerContext } from '@cubicecho/mcp-host';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import express, { type Request, type Response } from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { HttpStatus } from '../http/status.ts';
@@ -108,7 +99,7 @@ describe('McpCalls', () => {
   });
 });
 
-describe('a stateless door, through a real client', () => {
+describe('a stateless door, through a real 2025-era client', () => {
   let http: HttpServer;
   let url: URL;
   const calls = new McpCalls();
@@ -122,37 +113,50 @@ describe('a stateless door, through a real client', () => {
    * @param transport - The request's transport, which questions go out on.
    * @returns The server.
    */
-  function serverFor(transport: StreamableHTTPServerTransport): Server {
-    const server = new Server({ name: 'test', version: '1' }, { capabilities: { tools: {} } });
-    server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [] }));
-    server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
-      const call = calls.start(SCOPE, extra.requestId);
-      const signal = AbortSignal.any([extra.signal, call.signal]);
+  function serverFor(transport: NodeStreamableHTTPServerTransport): McpServer {
+    const server = new McpServer({ name: 'test', version: '1' });
+    /**
+     * Runs a tool as a door does: tracked for cancels, and asking its question on the call's own stream.
+     *
+     * @param ctx - The call's context.
+     * @param work - The tool's body, given the signal that ends it.
+     * @returns The tool's result.
+     */
+    const tracked = async (ctx: ServerContext, work: (signal: AbortSignal) => Promise<string | undefined>) => {
+      const call = calls.start(SCOPE, ctx.mcpReq.id);
+      const signal = AbortSignal.any([ctx.mcpReq.signal, call.signal]);
       try {
-        if (request.params.name === 'wait') {
-          wait.started = true;
-          await new Promise((done) => signal.addEventListener('abort', done, { once: true }));
-          wait.cancelled = true;
-          return { content: [] };
-        }
-        const askerId = String(extra.requestId);
+        const text = await work(signal);
+        return { content: text === undefined ? [] : [{ type: 'text' as const, text }] };
+      } finally {
+        call.end();
+      }
+    };
+    server.registerTool('wait', {}, (ctx) =>
+      tracked(ctx, async (signal) => {
+        wait.started = true;
+        await new Promise((done) => signal.addEventListener('abort', done, { once: true }));
+        wait.cancelled = true;
+        return undefined;
+      }),
+    );
+    server.registerTool('ask', {}, (ctx) =>
+      tracked(ctx, async (signal) => {
+        const askerId = String(ctx.mcpReq.id);
         questions.follow(
           askerId,
           (id, params) => {
             void transport.send(
               { jsonrpc: '2.0', id, method: 'elicitation/create', params },
-              { relatedRequestId: extra.requestId },
+              { relatedRequestId: ctx.mcpReq.id },
             );
           },
           signal,
         );
-        const answer = await questions.ask(askerId, SCOPE, QUESTION, signal);
-        return { content: [{ type: 'text', text: JSON.stringify(answer) }] };
-      } finally {
-        call.end();
-      }
-    });
-    server.setNotificationHandler(CancelledNotificationSchema, (notification) => {
+        return JSON.stringify(await questions.ask(askerId, SCOPE, QUESTION, signal));
+      }),
+    );
+    server.server.setNotificationHandler('notifications/cancelled', (notification) => {
       calls.cancel(SCOPE, notification.params.requestId);
     });
     return server;
@@ -166,7 +170,7 @@ describe('a stateless door, through a real client', () => {
         response.status(HttpStatus.Accepted).end();
         return;
       }
-      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+      const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       const server = serverFor(transport);
       response.on('close', () => {
         void transport.close();
@@ -192,8 +196,11 @@ describe('a stateless door, through a real client', () => {
    * @returns The client.
    */
   async function connect(): Promise<Client> {
-    const client = new Client({ name: 'test', version: '1' }, { capabilities: { elicitation: { form: {} } } });
-    client.setRequestHandler(ElicitRequestSchema, () => ({ action: 'accept', content: { name: 'ada' } }));
+    const client = new Client(
+      { name: 'test', version: '1' },
+      { capabilities: { elicitation: { form: {} } }, versionNegotiation: { mode: 'legacy' } },
+    );
+    client.setRequestHandler('elicitation/create', () => ({ action: 'accept', content: { name: 'ada' } }));
     await client.connect(new StreamableHTTPClientTransport(url));
     return client;
   }
@@ -208,7 +215,7 @@ describe('a stateless door, through a real client', () => {
   it("aborts a call when the client's cancel arrives on another request", async () => {
     const client = await connect();
     const stop = new AbortController();
-    const called = client.callTool({ name: 'wait', arguments: {} }, undefined, { signal: stop.signal });
+    const called = client.callTool({ name: 'wait', arguments: {} }, { signal: stop.signal });
     await expect.poll(() => wait.started).toBe(true);
     stop.abort();
     await expect(called).rejects.toThrow();

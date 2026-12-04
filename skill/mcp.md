@@ -3,7 +3,8 @@
 How a server opens `/mcp` beside `/graphql` with `/mcp` from the kit and `@cubicecho/graphql-mcp`, and what bounds it.
 
 **Contents:** [mcp/endpoint.ts](#mcpendpointts) · [Mounting it](#mounting-it) · [Limits on this door](#limits-on-this-door) ·
-[Budgets and hygiene](#budgets-and-hygiene) · [A stateless door on the SDK](#a-stateless-door-on-the-sdk)
+[Budgets and hygiene](#budgets-and-hygiene) · [Both protocol eras](#both-protocol-eras) ·
+[A stateless door on the SDK](#a-stateless-door-on-the-sdk)
 
 Standard in services; optional in apps (an app may expose a read-only `/mcp`). **One schema instance, two doors.** Permissions live on the schema (graphql-casl, the `cubicecho-backend` skill's permissions.md), so they hold for both. The MCP tool list only decides what an agent is *told about*, not what it can *reach*.
 
@@ -87,13 +88,25 @@ export function createMcpHandler(schema: GraphQLSchema, contextFor: ContextFacto
 - Agents authenticate with `x-api-key` (auth.md). An anonymous call reaches the permission layer and is refused, exactly as over `/graphql`.
 - Lines from this door carry the `[mcp]` tag. Never log keys, or tool arguments that may carry secrets.
 
+## Both protocol eras
+
+The door serves MCP 2026-07-28 clients and 2025-era ones on one URL, through `@cubicecho/mcp-host` underneath graphql-mcp. The server writes nothing for it.
+
+- **Never write a protocol date.** The card's `supportedProtocolVersions` come from mcp-host through `mcpEndpoint`; a test that needs one names `MODERN_PROTOCOL_VERSION` or `SUPPORTED_PROTOCOL_VERSIONS` from `/mcp`.
+- **Tests connect on both eras**: `for (const [era, connect] of BOTH_ERAS)` from `@cubicecho/mcp-host/testing`, then `connect(handler, { headers })`, or a v2 `Client` with `versionNegotiation: { mode: 'auto' }` and `{ mode: 'legacy' }` over a real port where `req.ip` matters. `checkMcpBudget` takes either client's `listTools()`.
+- **Behaviour outside the core spec is an extension**, graphql-mcp's `extensions` option: an `McpExtension` (`/mcp` re-exports the type) with a reverse-DNS id such as `com.cubicecho/audit`. How to write one is the `cubicecho-mcp` skill.
+- **No `@modelcontextprotocol/*` in a server's package.json** unless it keeps its own per-POST transport (below). Types come from `@cubicecho/mcp-host`.
+
 ## A stateless door on the SDK
 
-A door that is not a generated schema (ai-router's and agent-router's agents door) is written on the MCP SDK's `Server` and `StreamableHTTPServerTransport`, stateless: a fresh server per POST. A client's answer to a question and its cancel then arrive on requests of their own, which that fresh server knows nothing of. The kit's `/mcp` has the pieces that match them; the code is in its page, `_agents/docs/07-mcp.md`.
+A door that is not a generated schema (ai-router's and agent-router's agents door) is written on `@cubicecho/mcp-host`: `createMcpServer` and `createMcpHttpHandler`, which `/mcp` re-exports. It serves 2026-07-28 clients and 2025-era ones on one URL, never naming `@modelcontextprotocol/*` itself.
+
+- **A 2026-07-28 client is asked in-band**: the tool returns `inputRequired(...)` and the client retries with its answers. It cancels by ending its request, which aborts `ctx.mcpReq.signal`. Nothing waits between requests.
+- **A 2025-era client on a stateless door** gets `elicitation/create` on the call's stream, and its answer and its cancel arrive on requests of their own, which a fresh server knows nothing of. The kit's `/mcp` has the pieces that match them; the code is in its page, `_agents/docs/07-mcp.md`. mcp-host's default `legacy: 'stateless'` has no stream to ask on, so a door that still asks 2025-era clients keeps its own per-POST transport for them.
 
 - **One `McpQuestions` and one `McpCalls` per door, made where the router is built**, never per request.
 - **The scope is the caller's key** (or whatever names who may answer). An answer or a cancel from another scope reaches nothing.
 - **The POST handler takes an answer before it builds a server**: `isJsonRpcResponse(body) && questions.answer(scope, body)`, then `202`.
 - **A question goes out only in a mode the client named** in its elicitation capability; any other is declined without being sent, as the spec says.
 - **Refuse before the server reads the request with `refuseJsonRpc`**: no key is a 401, and a GET or DELETE on a stateless door is a 405.
-- This part of `/mcp` needs `@modelcontextprotocol/sdk` (^1.30), an optional peer the server installs itself. `new McpQuestions()` takes nothing: it reads answers with the SDK's `ElicitResultSchema`, and declines one that doesn't parse.
+- This part of `/mcp` needs `@cubicecho/mcp-host` (^1), an optional peer the server installs itself; a door on its own per-POST transport also installs `@modelcontextprotocol/node`. `new McpQuestions()` takes nothing: it checks answers against the spec's `ElicitResult`, and declines one that doesn't parse.

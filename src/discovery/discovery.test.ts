@@ -4,7 +4,7 @@ import { graphqlDiscoveryMiddleware } from '@cubicecho/graphql-mdns-discovery';
 import { discoveryMiddleware } from '@cubicecho/mcp-discovery';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { mcpEndpoint } from '../mcp/index.ts';
+import { mcpEndpoint, SUPPORTED_PROTOCOL_VERSIONS } from '../mcp/index.ts';
 import { type Announcement, createLanAdvertiser, discoveryNames, graphqlEndpoint } from './index.ts';
 
 const names = discoveryNames({ app: 'shop', title: 'Shop', host: 'NAS Box' });
@@ -90,7 +90,7 @@ describe('the documents, served', () => {
     });
   });
 
-  it('lists the MCP door in the AI Catalog, with a card under the same names', async () => {
+  it('lists the MCP door in the AI Catalog, with a card under the same names and every revision it speaks', async () => {
     const { entries } = await read('/.well-known/ai-catalog.json');
     expect(entries).toEqual([expect.objectContaining({ identifier: 'urn:air:nas-box.shop:mcp:agents' })]);
     const card = await read(new URL(entries[0].url).pathname);
@@ -103,6 +103,7 @@ describe('the documents, served', () => {
         remotes: [
           expect.objectContaining({
             url: `${base}/mcp`,
+            supportedProtocolVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
             headers: [expect.objectContaining({ name: 'Authorization', isRequired: true, isSecret: true })],
           }),
         ],

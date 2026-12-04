@@ -24,7 +24,7 @@ The kit's API reference ships in the package: `node_modules/@cubicecho/server-ki
 | Sign-in: `authPreset`, `signInPlugins`, sessions, setting up a new instance, device links and recovery, better-auth served as GraphQL, the throttle, API keys, the auth secret | `/auth` | [auth.md](auth.md) |
 | OIDC sign-in and pairing a provider from a setup URL, who may pair, `mountAuthRedirects` | `/auth`, `/http` | [sso.md](sso.md), after auth.md |
 | Errors a client reads, `ErrorCode`, masking and the logger, zod with `parseOrThrow`, page size, depth and cost, who may introspect | `/graphql` | [graphql.md](graphql.md) |
-| The `/mcp` door: `toolOptions`, `contextFromRequest`, `MCP_DEFAULTS`, budgets; a stateless door on the MCP SDK that asks questions and takes cancels: `McpQuestions`, `McpCalls`, `refuseJsonRpc` | `/mcp` | [mcp.md](mcp.md) |
+| The `/mcp` door: `toolOptions`, `contextFromRequest`, `MCP_DEFAULTS`, budgets; a hand-written door on `@cubicecho/mcp-host`, and its 2025-era questions and cancels: `McpQuestions`, `McpCalls`, `refuseJsonRpc` | `/mcp` | [mcp.md](mcp.md) |
 | A name others type: `nameSchema`, `NAME_DEFAULTS` | `/names` | [graphql.md](graphql.md), "Validation with zod 4" |
 | A door that speaks OpenAI's API: `openAiErrorBody`, `ModelFailure` | `/http` | [boot.md](boot.md) |
 | Being found: the GraphQL services document, the MCP card, `_graphql._tcp` and `_mcp._tcp`, the server's switch | `/discovery`, `/mcp` | [discovery.md](discovery.md) |
@@ -36,11 +36,11 @@ A new server needs the `cubicecho-backend` skill's archetype file, then boot, da
 
 ## Versions
 
-One set for every server. The kit has the singletons as peers, so npm refuses a server outside these ranges. What only one entry needs is an optional peer that the server installs itself: `postgres` for `/db`; `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing` for `/auth`; `@cubicecho/graphql-mcp` and `@cubicecho/mcp-discovery` for `/mcp`, and `@modelcontextprotocol/sdk` for its stateless-door helpers; `zod` for `/names`; `@cubicecho/graphql-mdns-discovery` for `/discovery`; `bonjour-service` to announce.
+One set for every server. The kit has the singletons as peers, so npm refuses a server outside these ranges. What only one entry needs is an optional peer that the server installs itself: `postgres` for `/db`; `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing` for `/auth`; `@cubicecho/graphql-mcp` and `@cubicecho/mcp-discovery` for `/mcp`, and `@cubicecho/mcp-host` for a hand-written door and its stateless-door helpers; `zod` for `/names`; `@cubicecho/graphql-mdns-discovery` for `/discovery`; `bonjour-service` to announce.
 
 | Package | Version |
 |---|---|
-| `@cubicecho/server-kit` | ^0.13 |
+| `@cubicecho/server-kit` | ^0.19 |
 | Node | 26 |
 | Postgres / PGlite (tests) | 18 or later / ^0.5 |
 | `drizzle-orm`, `drizzle-kit` | `1.0.0-rc.5`, exact |
@@ -53,8 +53,8 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 | `@cubicecho/better-auth-oidc-pairing` | ^1.1 |
 | `@cubicecho/graphql-better-auth` | ^1.1 |
 | `@vantreeseba/graphql-casl` | ^1.12 |
-| `@cubicecho/graphql-mcp` (with `/mcp`) | ^3.1 |
-| `@modelcontextprotocol/sdk` (with `/mcp`'s `McpQuestions`, `McpCalls`) | ^1.30 |
+| `@cubicecho/graphql-mcp` (with `/mcp`) | ^4 |
+| `@cubicecho/mcp-host` (with `/mcp`; a hand-written door, `McpQuestions`, `McpCalls`) | ^1 |
 | `@cubicecho/mcp-discovery` (with `/mcp`) | ^0.8 (0.7 is still accepted) |
 | `@cubicecho/graphql-mdns-discovery` | ^1.2 |
 | `@cubicecho/discovery-core` (through both) | ^1.1, one copy |

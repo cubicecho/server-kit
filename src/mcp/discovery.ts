@@ -4,6 +4,7 @@ import {
   createServerCard,
   TRANSPORT_STREAMABLE_HTTP,
 } from '@cubicecho/mcp-discovery';
+import { SUPPORTED_PROTOCOL_VERSIONS } from '@cubicecho/mcp-host';
 import { authHeaders } from '../discovery/headers.ts';
 import type { DiscoveryNames } from '../discovery/names.ts';
 
@@ -36,7 +37,8 @@ export interface McpEndpointOptions {
  *
  * @param names - The server's names, from `discoveryNames` in `@cubicecho/server-kit/discovery`.
  * @param options - The path, the endpoint's name, the version and what the card says.
- * @returns The entry, for `discoveryMiddleware(() => [entry])`. Its card names the URL the request came in on.
+ * @returns The entry, for `discoveryMiddleware(() => [entry])`. Its card names the URL the request came in on, and
+ *   every protocol revision the door answers.
  */
 export function mcpEndpoint(names: DiscoveryNames, options: McpEndpointOptions): AdvertisedEndpoint {
   const { path = DEFAULT_MCP_PATH, endpoint, version, description, auth } = options;
@@ -51,7 +53,14 @@ export function mcpEndpoint(names: DiscoveryNames, options: McpEndpointOptions):
         title: names.instance,
         description,
         repository: names.repository,
-        remotes: [{ type: TRANSPORT_STREAMABLE_HTTP, url: endpointUrl, ...(headers === undefined ? {} : { headers }) }],
+        remotes: [
+          {
+            type: TRANSPORT_STREAMABLE_HTTP,
+            url: endpointUrl,
+            supportedProtocolVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
+            ...(headers === undefined ? {} : { headers }),
+          },
+        ],
       }),
   };
 }

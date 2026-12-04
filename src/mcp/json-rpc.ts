@@ -3,7 +3,7 @@ import {
   isJSONRPCResultResponse,
   type JSONRPCResponse,
   type RequestId,
-} from '@modelcontextprotocol/sdk/types.js';
+} from '@cubicecho/mcp-host';
 import type { Response } from 'express';
 import type { HttpStatus } from '../http/status.ts';
 
@@ -44,6 +44,9 @@ export interface TrackedCall {
  * The calls a stateless MCP door is answering, by request id. A client's cancel arrives as a request of its own, which
  * a fresh server knows nothing of, so the call is found again here. A client numbers its own requests, so each id is
  * read within a scope: the key or session the call came with.
+ *
+ * This is for 2025-era clients. A 2026-07-28 client cancels a call by ending the HTTP request it was made on, which
+ * aborts that request's own signal (`ctx.mcpReq.signal`).
  */
 export class McpCalls {
   private readonly calls = new Map<string, AbortController>();

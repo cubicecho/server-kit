@@ -86,11 +86,11 @@
   "peerDependencies": {
     "@better-auth/sso": ">=1.7.28 <1.8.0",
     "@cubicecho/better-auth-oidc-pairing": "^1.1.0",
-    "@cubicecho/graphql-mcp": "^3.1.0",
+    "@cubicecho/graphql-mcp": "^4.0.0",
     "@cubicecho/graphql-mdns-discovery": "^1.2.0",
     "@cubicecho/mcp-discovery": ">=0.7.0 <0.9.0",
+    "@cubicecho/mcp-host": "^1.0.0",
     "@electric-sql/pglite": "^0.5.0",
-    "@modelcontextprotocol/sdk": "^1.30.0",
     "better-auth": ">=1.7.28 <1.8.0",
     "bonjour-service": "^1.4.0",
     "drizzle-orm": "1.0.0-rc.5",
@@ -117,10 +117,10 @@
     "@cubicecho/mcp-discovery": {
       "optional": true
     },
-    "@electric-sql/pglite": {
+    "@cubicecho/mcp-host": {
       "optional": true
     },
-    "@modelcontextprotocol/sdk": {
+    "@electric-sql/pglite": {
       "optional": true
     },
     "better-auth": {
@@ -144,11 +144,14 @@
     "@biomejs/biome": "^2.6.2",
     "@cubicecho/agent-docs": "^0.2.0",
     "@cubicecho/better-auth-oidc-pairing": "^1.1.0",
-    "@cubicecho/graphql-mcp": "^3.2.0",
+    "@cubicecho/graphql-mcp": "^4.0.0",
     "@cubicecho/graphql-mdns-discovery": "^1.2.0",
     "@cubicecho/mcp-discovery": "^0.8.0",
+    "@cubicecho/mcp-host": "^1.0.0",
     "@electric-sql/pglite": "^0.5.17",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/server": "^2.4.0",
     "@semantic-release/changelog": "^6.0.3",
     "@semantic-release/commit-analyzer": "^13.0.1",
     "@semantic-release/git": "^10.0.1",
