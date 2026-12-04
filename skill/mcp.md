@@ -66,7 +66,7 @@ export function createMcpHandler(schema: GraphQLSchema, contextFor: ContextFacto
 - **`app.all`, not `app.post`:** clients also send GET and DELETE to the same path, and with `post` those get an Express HTML 404.
 - The same body cap as `/graphql`, never a bare `express.json()`. On plain `node:http`, parse the body yourself with the same cap.
 - Close it (`await handler.close()`) in `stopOnSignals`'s `after`, before the pool.
-- Its AI Catalog entry and Server Card are `mcpEndpoint(names, …)`, served beside the GraphQL services document (discovery.md).
+- It answers `server/discover` (2026-07-28) itself, without a key: graphql-mcp reads `contextFromRequest` only when a call runs. With `toolsFor` or `serverFor` the context is read first, so the factory gives a caller without a key an anonymous context, never an error. The door serves no discovery document; it is announced as `_mcp._tcp` (discovery.md).
 
 ## Limits on this door
 
@@ -92,7 +92,7 @@ export function createMcpHandler(schema: GraphQLSchema, contextFor: ContextFacto
 
 The door serves MCP 2026-07-28 clients and 2025-era ones on one URL, through `@cubicecho/mcp-host` underneath graphql-mcp. The server writes nothing for it.
 
-- **Never write a protocol date.** The card's `supportedProtocolVersions` come from mcp-host through `mcpEndpoint`; a test that needs one names `MODERN_PROTOCOL_VERSION` or `SUPPORTED_PROTOCOL_VERSIONS` from `/mcp`.
+- **Never write a protocol date.** A client reads the versions the door speaks from its `server/discover` answer, which mcp-host fills; a test that needs one names `MODERN_PROTOCOL_VERSION` or `SUPPORTED_PROTOCOL_VERSIONS` from `/mcp`.
 - **Tests connect on both eras**: `for (const [era, connect] of BOTH_ERAS)` from `@cubicecho/mcp-host/testing`, then `connect(handler, { headers })`, or a v2 `Client` with `versionNegotiation: { mode: 'auto' }` and `{ mode: 'legacy' }` over a real port where `req.ip` matters. `checkMcpBudget` takes either client's `listTools()`.
 - **Behaviour outside the core spec is an extension**, graphql-mcp's `extensions` option: an `McpExtension` (`/mcp` re-exports the type) with a reverse-DNS id such as `com.cubicecho/audit`. How to write one is the `cubicecho-mcp` skill.
 - **No `@modelcontextprotocol/*` in a server's package.json** unless it keeps its own per-POST transport (below). Types come from `@cubicecho/mcp-host`.
@@ -109,4 +109,8 @@ A door that is not a generated schema (ai-router's and agent-router's agents doo
 - **The POST handler takes an answer before it builds a server**: `isJsonRpcResponse(body) && questions.answer(scope, body)`, then `202`.
 - **A question goes out only in a mode the client named** in its elicitation capability; any other is declined without being sent, as the spec says.
 - **Refuse before the server reads the request with `refuseJsonRpc`**: no key is a 401, and a GET or DELETE on a stateless door is a 405.
+- **Let `server/discover` past the key check** with `isDiscoverRequest(body)`, so a client that found the door on the LAN can ask what it is. It answers with what the server declares (versions, capabilities, name, `instructions`): keep anything private out of those.
+- **Only `createMcpHttpHandler` answers `server/discover`.** The SDK installs that handler only on the servers it builds, and a hand-built `McpServer` behind `NodeStreamableHTTPServerTransport` refuses the 2026-07-28 version header with a 400. A door with its own per-POST transport keeps it for the requests `isLegacyRequest` (from `@cubicecho/mcp-host`) calls legacy, sends the rest to `createMcpHttpHandler` with `legacy: 'reject'`, and puts the `isDiscoverRequest` gate in front of that. The code is in `07-mcp.md`.
+- **The gate runs after `express.json()`**, in the route. A check in `router.use` ahead of the body parser sees no body, so it never lets `server/discover` through.
+- **The factory runs for a key-less `server/discover`**: `register`, or `serverFor(caller)`, must not assume a caller. One that registers tools only for a caller declares `capabilities: { tools: {} }` itself, or the answer says the door has none.
 - This part of `/mcp` needs `@cubicecho/mcp-host` (^1), an optional peer the server installs itself; a door on its own per-POST transport also installs `@modelcontextprotocol/node`. `new McpQuestions()` takes nothing: it checks answers against the spec's `ElicitResult`, and declines one that doesn't parse.

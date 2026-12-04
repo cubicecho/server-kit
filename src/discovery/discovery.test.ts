@@ -1,10 +1,9 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { assertInstanceName } from '@cubicecho/discovery-core/mdns';
 import { graphqlDiscoveryMiddleware } from '@cubicecho/graphql-mdns-discovery';
-import { discoveryMiddleware } from '@cubicecho/mcp-discovery';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { mcpEndpoint, SUPPORTED_PROTOCOL_VERSIONS } from '../mcp/index.ts';
 import { type Announcement, createLanAdvertiser, discoveryNames, graphqlEndpoint } from './index.ts';
 
 const names = discoveryNames({ app: 'shop', title: 'Shop', host: 'NAS Box' });
@@ -13,9 +12,18 @@ describe('discoveryNames', () => {
   it('names a server the same way for every app', () => {
     expect(names.slug).toBe('nas-box');
     expect(names.instance).toBe('Shop on NAS Box');
-    expect(names.publisher).toBe('nas-box.shop');
     expect(names.serviceName('api')).toBe('io.github.cubicecho.shop.nas-box/api');
     expect(names.repository).toEqual({ url: 'https://github.com/cubicecho/shop', source: 'github' });
+  });
+
+  it('keeps the instance name to one DNS label, so mDNS can announce it', () => {
+    const host = 'a-rather-long-machine-name.with-a-subdomain.example.internal';
+    const { instance } = discoveryNames({ app: 'shop', title: 'Shop', host });
+    expect(instance).not.toContain('.');
+    expect(Buffer.byteLength(instance, 'utf8')).toBeLessThanOrEqual(63);
+    expect(instance).toMatch(/^Shop on a-rather-long-machine-name-with-a-subdomain-.*~[0-9a-f]{6}$/);
+    expect(() => assertInstanceName(instance)).not.toThrow();
+    expect(discoveryNames({ app: 'shop', title: 'Shop', host: 'nas.lan' }).instance).toBe('Shop on nas-lan');
   });
 
   it('takes another repository', () => {
@@ -24,23 +32,13 @@ describe('discoveryNames', () => {
   });
 });
 
-describe('the documents, served', () => {
+describe('the GraphQL services document, served', () => {
   let server: Server;
   let base: string;
 
   beforeAll(async () => {
     const app = express();
     app.use(graphqlDiscoveryMiddleware(() => [graphqlEndpoint(names, { version: '1.2.3', auth: 'Bearer <key>' })]));
-    app.use(
-      discoveryMiddleware(() => [
-        mcpEndpoint(names, {
-          endpoint: 'agents',
-          version: '1.2.3',
-          description: 'Agents as tools.',
-          auth: 'Bearer <key>',
-        }),
-      ]),
-    );
     server = app.listen(0, '127.0.0.1');
     await new Promise<void>((resolve) => server.once('listening', resolve));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -89,27 +87,6 @@ describe('the documents, served', () => {
       schemaUrl: 'http://x/api/schema.graphql',
     });
   });
-
-  it('lists the MCP door in the AI Catalog, with a card under the same names and every revision it speaks', async () => {
-    const { entries } = await read('/.well-known/ai-catalog.json');
-    expect(entries).toEqual([expect.objectContaining({ identifier: 'urn:air:nas-box.shop:mcp:agents' })]);
-    const card = await read(new URL(entries[0].url).pathname);
-    expect(card).toEqual(
-      expect.objectContaining({
-        name: 'io.github.cubicecho.shop.nas-box/agents',
-        title: 'Shop on NAS Box',
-        version: '1.2.3',
-        repository: { url: 'https://github.com/cubicecho/shop', source: 'github' },
-        remotes: [
-          expect.objectContaining({
-            url: `${base}/mcp`,
-            supportedProtocolVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
-            headers: [expect.objectContaining({ name: 'Authorization', isRequired: true, isSecret: true })],
-          }),
-        ],
-      }),
-    );
-  });
 });
 
 describe('createLanAdvertiser', () => {
@@ -121,21 +98,28 @@ describe('createLanAdvertiser', () => {
    * @param state.mcpPath - Where the MCP door is, if there is one.
    * @returns The advertiser, what was started, and each stop.
    */
-  function recorded(state: { on: boolean; mcpPath?: string }) {
+  function recorded(state: { on: boolean; mcpPath?: string; mcpRequiredHeaders?: string[] }) {
     const started: string[] = [];
+    const announced: Announcement[] = [];
     const stop = vi.fn(async () => undefined);
     const record = (type: string) => async (announcement: Announcement) => {
       started.push(`${type} ${announcement.name}:${announcement.port}${announcement.path}`);
+      announced.push(announcement);
       return { stop } as never;
     };
     const log = vi.fn();
     const advertiser = createLanAdvertiser({
       isWanted: () => state.on,
-      options: () => ({ name: names.instance, port: 4000, mcpPath: state.mcpPath }),
+      options: () => ({
+        name: names.instance,
+        port: 4000,
+        mcpPath: state.mcpPath,
+        mcpRequiredHeaders: state.mcpRequiredHeaders,
+      }),
       log,
       announce: { graphql: record('graphql'), mcp: record('mcp') },
     });
-    return { advertiser, started, stop, log };
+    return { advertiser, started, announced, stop, log };
   }
 
   it('announces nothing while the switch is off', async () => {
@@ -159,6 +143,13 @@ describe('createLanAdvertiser', () => {
     state.on = false;
     await advertiser.sync();
     expect(stop).toHaveBeenCalledTimes(2);
+  });
+
+  it('names the headers the MCP door needs in its announcement only', async () => {
+    const { advertiser, announced } = recorded({ on: true, mcpPath: '/mcp', mcpRequiredHeaders: ['Authorization'] });
+    await advertiser.sync();
+    const byPath = Object.fromEntries(announced.map((one) => [one.path, one.requiredHeaders]));
+    expect(byPath).toEqual({ '/graphql': undefined, '/mcp': ['Authorization'] });
   });
 
   it('stops both on close', async () => {
@@ -187,6 +178,39 @@ describe('createLanAdvertiser without mcp-discovery', () => {
     await advertiser.sync();
     expect(graphql).toHaveBeenCalledOnce();
     expect(log).toHaveBeenCalledWith(expect.stringContaining('npm install @cubicecho/mcp-discovery'));
+    vi.doUnmock('@cubicecho/mcp-discovery/mdns');
+  });
+});
+
+describe('createLanAdvertiser through mcp-discovery', () => {
+  it('hands mcp-discovery the path, TLS and header names', async () => {
+    vi.resetModules();
+    const advertise = vi.fn(async () => ({ stop: async () => undefined }));
+    vi.doMock('@cubicecho/mcp-discovery/mdns', () => ({ advertise }));
+    const { createLanAdvertiser: fresh } = await import('./advertiser.ts');
+    const advertiser = fresh({
+      isWanted: () => true,
+      options: () => ({
+        name: 'Shop on nas',
+        port: 4000,
+        mcpPath: '/mcp',
+        mcpRequiredHeaders: ['X-Api-Key'],
+        tls: true,
+      }),
+      log: vi.fn(),
+      announce: { graphql: async () => ({ stop: async () => undefined }) as never },
+    });
+    await advertiser.sync();
+    expect(advertise).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Shop on nas',
+        port: 4000,
+        path: '/mcp',
+        tls: true,
+        requiredHeaders: ['X-Api-Key'],
+      }),
+    );
+    await advertiser.close();
     vi.doUnmock('@cubicecho/mcp-discovery/mdns');
   });
 });

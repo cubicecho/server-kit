@@ -12,6 +12,8 @@ export interface Announcement {
   path?: string;
   /** Whether the host speaks HTTPS itself. */
   tls?: boolean;
+  /** Names of headers a client must send, never their values: the announcement is public. Only `_mcp._tcp` has them. */
+  requiredHeaders?: string[];
   /** Told when the responder fails after the announcement started. */
   onError?: (error: Error) => void;
 }
@@ -33,6 +35,11 @@ export interface LanAdvertisement {
   graphqlPath?: string;
   /** Where the MCP door is served. Leave it out, and `_mcp._tcp` is not announced and mcp-discovery never loaded. */
   mcpPath?: string;
+  /**
+   * Names of the headers the MCP door needs before it serves a call, such as `['Authorization']`. Never their values.
+   * `server/discover` needs none of them (`isDiscoverRequest` in `/mcp`).
+   */
+  mcpRequiredHeaders?: string[];
   /** Whether the host speaks HTTPS itself. */
   tls?: boolean;
 }
@@ -122,8 +129,8 @@ export function createLanAdvertiser(deps: LanAdvertiserDeps): Advertiser {
     label: 'MCP',
     isServed: () => deps.options().mcpPath !== undefined,
     options: () => {
-      const { name, port, mcpPath, tls } = deps.options();
-      return { name, port, path: mcpPath, tls };
+      const { name, port, mcpPath, mcpRequiredHeaders, tls } = deps.options();
+      return { name, port, path: mcpPath, tls, requiredHeaders: mcpRequiredHeaders };
     },
     start: deps.announce?.mcp ?? announceMcp,
   });

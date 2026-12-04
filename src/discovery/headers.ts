@@ -1,6 +1,4 @@
-// No imports, so `/mcp` can use it without loading graphql-mdns-discovery.
-
-/** A header a client is told to send, as both discovery documents describe one. A type, so it fits their open shapes. */
+/** A header a client is told to send, as the GraphQL services document describes one. A type, so it fits its open shape. */
 export type AdvertisedHeader = {
   /** The header's name. */
   name: string;
@@ -13,7 +11,7 @@ export type AdvertisedHeader = {
 };
 
 /**
- * The headers a document lists for an API that needs a credential.
+ * The headers the document lists for an API that needs a credential.
  *
  * @param auth - What a client puts in `Authorization`, such as `Bearer <key>`, or undefined for an open API.
  * @returns The one required, secret `Authorization` header, or undefined when there is no `auth`.

@@ -35,7 +35,7 @@ Then replace the server's own copies, one concern per commit, with only that con
 | `McpQuestions`, `refuse`, `isResponse` or a calls map for cancels in a hand-written `/mcp` | `McpQuestions`, `refuseJsonRpc`, `isJsonRpcResponse`, `McpCalls` | mcp.md |
 | `nameSchema` or a name regex, `NAME_DEFAULTS` | `nameSchema` from `/names` | graphql.md |
 | `HttpStatus` in `wire.ts`, `openAiErrorBody` and the common `ModelFailure` codes | `HttpStatus`, `openAiErrorBody`, `ModelFailure` from `/http`, spread into the server's own failures | defaults.md |
-| `discovery/endpoints.ts` building card names, `createAdvertiser` from mcp-discovery | `discoveryNames`, `mcpEndpoint`, `graphqlEndpoint`, `createLanAdvertiser` | discovery.md |
+| `discovery/endpoints.ts` building names, a Server Card or AI Catalog served with `discoveryMiddleware`, `createAdvertiser` from mcp-discovery | `discoveryNames`, `graphqlEndpoint`, `createLanAdvertiser` with `mcpRequiredHeaders`; the card and catalog are deleted, as the door answers `server/discover` | discovery.md |
 | copies of the kit's defaults groups | overrides where the thing is built | defaults.md |
 
 **The Postgres 18 release goes last and is announced as breaking**: the move to 18, `prepareDatabase`, `id()` as the default, and the two schema tests together (database.md). `prepareDatabase` stops every instance still on 17, so it is never adopted before.

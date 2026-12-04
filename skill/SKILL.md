@@ -1,6 +1,6 @@
 ---
 name: cubicecho-server-kit
-description: How to build, update or review a cubicecho GraphQL server on @cubicecho/server-kit, the shared server code and the one set of versions — which kit entry does which job (/db prepareDatabase and connectionOptions, /columns id() moment() timestamps() singleton(), /auth authPreset signInPlugins setup gate device links throttle, /graphql ErrorCode errors parseOrThrow refuseField useOperationLimits useIntrospectionGate graphqlLogger, /http stopOnSignals with its cutOff step checkHealth createStaticHandler mountAuthRedirects HttpStatus openAiErrorBody, /lock holdPostgresLock, /mcp toolOptions contextFromRequest mcpEndpoint McpQuestions McpCalls refuseJsonRpc, /names nameSchema, /discovery discoveryNames graphqlEndpoint createLanAdvertiser, /testing checkSchemaConventions checkPostgresVersion checkMcpBudget), how an app wires each one into createApp and index.ts, UUIDv7 ids on Postgres 18, better-auth with OIDC sign-in and provider pairing by Dynamic Client Registration, the defaults groups the kit owns, and moving an existing server onto the kit. Load it whenever you touch a cubicecho backend's boot, database, auth, SSO, errors, limits, MCP door or tests, or the kit itself.
+description: How to build, update or review a cubicecho GraphQL server on @cubicecho/server-kit, the shared server code and the one set of versions — which kit entry does which job (/db prepareDatabase and connectionOptions, /columns id() moment() timestamps() singleton(), /auth authPreset signInPlugins setup gate device links throttle, /graphql ErrorCode errors parseOrThrow refuseField useOperationLimits useIntrospectionGate graphqlLogger, /http stopOnSignals with its cutOff step checkHealth createStaticHandler mountAuthRedirects HttpStatus openAiErrorBody, /lock holdPostgresLock, /mcp toolOptions contextFromRequest McpQuestions McpCalls refuseJsonRpc isDiscoverRequest, /names nameSchema, /discovery discoveryNames graphqlEndpoint createLanAdvertiser, /testing checkSchemaConventions checkPostgresVersion checkMcpBudget), how an app wires each one into createApp and index.ts, UUIDv7 ids on Postgres 18, better-auth with OIDC sign-in and provider pairing by Dynamic Client Registration, the defaults groups the kit owns, and moving an existing server onto the kit. Load it whenever you touch a cubicecho backend's boot, database, auth, SSO, errors, limits, MCP door or tests, or the kit itself.
 ---
 
 # cubicecho server kit
@@ -24,10 +24,10 @@ The kit's API reference ships in the package: `node_modules/@cubicecho/server-ki
 | Sign-in: `authPreset`, `signInPlugins`, sessions, setting up a new instance, device links and recovery, better-auth served as GraphQL, the throttle, API keys, the auth secret | `/auth` | [auth.md](auth.md) |
 | OIDC sign-in and pairing a provider from a setup URL, who may pair, `mountAuthRedirects` | `/auth`, `/http` | [sso.md](sso.md), after auth.md |
 | Errors a client reads, `ErrorCode`, masking and the logger, zod with `parseOrThrow`, page size, depth and cost, who may introspect | `/graphql` | [graphql.md](graphql.md) |
-| The `/mcp` door: `toolOptions`, `contextFromRequest`, `MCP_DEFAULTS`, budgets; a hand-written door on `@cubicecho/mcp-host`, and its 2025-era questions and cancels: `McpQuestions`, `McpCalls`, `refuseJsonRpc` | `/mcp` | [mcp.md](mcp.md) |
+| The `/mcp` door: `toolOptions`, `contextFromRequest`, `MCP_DEFAULTS`, budgets; a hand-written door on `@cubicecho/mcp-host`, and its 2025-era questions and cancels: `McpQuestions`, `McpCalls`, `refuseJsonRpc`, and `isDiscoverRequest` past a key check | `/mcp` | [mcp.md](mcp.md) |
 | A name others type: `nameSchema`, `NAME_DEFAULTS` | `/names` | [graphql.md](graphql.md), "Validation with zod 4" |
 | A door that speaks OpenAI's API: `openAiErrorBody`, `ModelFailure` | `/http` | [boot.md](boot.md) |
-| Being found: the GraphQL services document, the MCP card, `_graphql._tcp` and `_mcp._tcp`, the server's switch | `/discovery`, `/mcp` | [discovery.md](discovery.md) |
+| Being found: the GraphQL services document, `_graphql._tcp` and `_mcp._tcp`, `server/discover` without a key, the server's switch | `/discovery`, `/mcp` | [discovery.md](discovery.md) |
 | A limit, timeout, size or lifetime: the kit's `<CONCEPT>_DEFAULTS` groups and the server's own | all | [defaults.md](defaults.md) |
 | The tests the kit registers, and the tests that hold what a server wires | `/testing` | [testing.md](testing.md) |
 | Putting an existing server on the kit, upgrading the kit, or changing the kit | — | [adopting.md](adopting.md) |
@@ -36,7 +36,7 @@ A new server needs the `cubicecho-backend` skill's archetype file, then boot, da
 
 ## Versions
 
-One set for every server. The kit has the singletons as peers, so npm refuses a server outside these ranges. What only one entry needs is an optional peer that the server installs itself: `postgres` for `/db`; `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing` for `/auth`; `@cubicecho/graphql-mcp` and `@cubicecho/mcp-discovery` for `/mcp`, and `@cubicecho/mcp-host` for a hand-written door and its stateless-door helpers; `zod` for `/names`; `@cubicecho/graphql-mdns-discovery` for `/discovery`; `bonjour-service` to announce.
+One set for every server. The kit has the singletons as peers, so npm refuses a server outside these ranges. What only one entry needs is an optional peer that the server installs itself: `postgres` for `/db`; `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing` for `/auth`; `@cubicecho/graphql-mcp` for `/mcp`, and `@cubicecho/mcp-host` for a hand-written door and its stateless-door helpers; `zod` for `/names`; `@cubicecho/graphql-mdns-discovery` for `/discovery`, and `@cubicecho/mcp-discovery` with it to announce an MCP door; `bonjour-service` to announce.
 
 | Package | Version |
 |---|---|
@@ -55,9 +55,9 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 | `@vantreeseba/graphql-casl` | ^1.12 |
 | `@cubicecho/graphql-mcp` (with `/mcp`) | ^4 |
 | `@cubicecho/mcp-host` (with `/mcp`; a hand-written door, `McpQuestions`, `McpCalls`) | ^1 |
-| `@cubicecho/mcp-discovery` (with `/mcp`) | ^0.8 (0.7 is still accepted) |
+| `@cubicecho/mcp-discovery` (to announce an MCP door) | ^0.9 |
 | `@cubicecho/graphql-mdns-discovery` | ^1.2 |
-| `@cubicecho/discovery-core` (through both) | ^1.1, one copy |
+| `@cubicecho/discovery-core` (with `/discovery`, for the instance name; both discovery libraries use it too) | ^1.4, one copy |
 | `bonjour-service` (to announce or look) | ^1.4 |
 | `zod` | ^4.6.5 (with `/names`, a peer from it) |
 | `nodemailer` (an optional dependency) | ^10 |
@@ -84,7 +84,7 @@ Each rule is stated once here; the file it names has the detail and the code.
 - **Codes everywhere.** A failure a client reads is a coded `GraphQLError` from the kit's helpers, a member of `ErrorCode`; everything else is masked by Yoga and logged by `graphqlLogger`. Rows the caller doesn't own are `NOT_FOUND`, never `FORBIDDEN`; a field a permission denies is `FORBIDDEN` through `refuseField`. Caught values are read with `errorMessage(error)`. See graphql.md.
 - **Every query is bounded**: `limits` and `complexity: true` in buildSchema, `useOperationLimits()` on every Yoga, and the `HTTP_DEFAULTS.bodyLimit` cap on `/graphql` and `/mcp`. See graphql.md and boot.md.
 - **Only who `allow` lets in introspects in production**: `useIntrospectionGate` on every Yoga, a person or nobody, never an app's key. See graphql.md.
-- **Every server can be found, and announces only when it is told to.** It serves its GraphQL services document, and its MCP catalog with `/mcp`, named by `discoveryNames`. `createLanAdvertiser` announces on the server's own switch, off unless turned on. See discovery.md.
+- **Every server can be found, and announces only when it is told to.** It serves its GraphQL services document, named by `discoveryNames`, and its MCP door answers `server/discover` without a key. `createLanAdvertiser` announces on the server's own switch, off unless turned on. See discovery.md.
 - **Tunables live in `defaults.ts`.** A group the kit owns is overridden where the thing is built, never copied. See defaults.md.
 - **`/healthz` is `{ ok, version }`**, 503 when Postgres doesn't answer, and never says why. See boot.md.
 - **The kit's checks run in every server's tests**: `checkSchemaConventions`, `checkPostgresVersion`, and `checkMcpBudget` where there is `/mcp`. See testing.md.
