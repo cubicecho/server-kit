@@ -1,0 +1,92 @@
+import type { Response } from 'express';
+import type { HttpStatus } from '../http/status.ts';
+
+/** JSON-RPC's code for a request the server refuses before reading it, as the MCP SDK's own examples use. */
+export const JSON_RPC_REFUSED = -32_000;
+
+/**
+ * Answers in JSON-RPC's error envelope, before an MCP server reads the request: a missing key, a method a stateless
+ * door has no use for.
+ *
+ * @param response - The answer.
+ * @param status - The HTTP status.
+ * @param message - What the client is told.
+ */
+export function refuseJsonRpc(response: Response, status: HttpStatus, message: string): void {
+  response.status(status).json({ jsonrpc: '2.0', error: { code: JSON_RPC_REFUSED, message }, id: null });
+}
+
+/**
+ * Whether a request's body is a client's JSON-RPC response, which is how it answers a server's question.
+ *
+ * @param body - The parsed body.
+ * @returns true for an object with an id and a result or an error, and no method.
+ */
+export function isJsonRpcResponse(body: unknown): body is { id: unknown; result?: unknown; error?: unknown } {
+  const isObject = typeof body === 'object' && body !== null;
+  const hasOutcome = isObject && ('result' in body || 'error' in body);
+  return hasOutcome && Reflect.get(body, 'method') === undefined && Reflect.get(body, 'id') !== undefined;
+}
+
+/** A JSON-RPC request's id. */
+export type RequestId = string | number;
+
+/** A call that a cancel can reach: its signal, and how it says it is over. */
+export interface TrackedCall {
+  /** Aborted when the client cancels the call. */
+  signal: AbortSignal;
+  /** Forgets the call, once it has been answered. */
+  end: () => void;
+}
+
+/**
+ * The calls a stateless MCP door is answering, by request id. A client's cancel arrives as a request of its own, which
+ * a fresh server knows nothing of, so the call is found again here. A client numbers its own requests, so each id is
+ * read within a scope: the key or session the call came with.
+ */
+export class McpCalls {
+  private readonly calls = new Map<string, AbortController>();
+
+  /**
+   * Starts tracking a call.
+   *
+   * @param scope - Whose call it is: a cancel from another scope never reaches it.
+   * @param requestId - The call's JSON-RPC id.
+   * @returns Its signal, and `end`, to call when it has been answered.
+   */
+  start(scope: string, requestId: RequestId): TrackedCall {
+    const key = callKey(scope, requestId);
+    const controller = new AbortController();
+    this.calls.set(key, controller);
+    const end = () => {
+      if (this.calls.get(key) === controller) {
+        this.calls.delete(key);
+      }
+    };
+    return { signal: controller.signal, end };
+  }
+
+  /**
+   * Cancels a call, as `notifications/cancelled` asks.
+   *
+   * @param scope - Whose cancel it is.
+   * @param [requestId] - The call's JSON-RPC id. A cancel without one reaches nothing.
+   */
+  cancel(scope: string, requestId?: RequestId): void {
+    if (requestId === undefined) {
+      return;
+    }
+    this.calls.get(callKey(scope, requestId))?.abort();
+  }
+}
+
+/**
+ * Names a call across requests.
+ *
+ * @param scope - Whose call it is.
+ * @param requestId - The call's JSON-RPC id.
+ * @returns The name: `1` and `"1"` stay apart.
+ */
+function callKey(scope: string, requestId: RequestId): string {
+  return JSON.stringify([scope, requestId]);
+}

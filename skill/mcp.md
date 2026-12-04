@@ -3,7 +3,7 @@
 How a server opens `/mcp` beside `/graphql` with `/mcp` from the kit and `@cubicecho/graphql-mcp`, and what bounds it.
 
 **Contents:** [mcp/endpoint.ts](#mcpendpointts) · [Mounting it](#mounting-it) · [Limits on this door](#limits-on-this-door) ·
-[Budgets and hygiene](#budgets-and-hygiene)
+[Budgets and hygiene](#budgets-and-hygiene) · [A stateless door on the SDK](#a-stateless-door-on-the-sdk)
 
 Standard in services; optional in apps (an app may expose a read-only `/mcp`). **One schema instance, two doors.** Permissions live on the schema (graphql-casl, the `cubicecho-backend` skill's permissions.md), so they hold for both. The MCP tool list only decides what an agent is *told about*, not what it can *reach*.
 
@@ -86,3 +86,14 @@ export function createMcpHandler(schema: GraphQLSchema, contextFor: ContextFacto
 - **Leave out every field that answers with a credential or changes how people sign in**: `exclude: ['Query.getSession', 'Query.listSessions']`, and none of `ssoSetup`, `pairSso`, `unpairSso` or the sign-in operations in `include`.
 - Agents authenticate with `x-api-key` (auth.md). An anonymous call reaches the permission layer and is refused, exactly as over `/graphql`.
 - Lines from this door carry the `[mcp]` tag. Never log keys, or tool arguments that may carry secrets.
+
+## A stateless door on the SDK
+
+A door that is not a generated schema (ai-router's and agent-router's agents door) is written on the MCP SDK's `Server` and `StreamableHTTPServerTransport`, stateless: a fresh server per POST. A client's answer to a question and its cancel then arrive on requests of their own, which that fresh server knows nothing of. The kit's `/mcp` has the pieces that match them; the code is in its page, `_agents/docs/07-mcp.md`.
+
+- **One `McpQuestions` and one `McpCalls` per door, made where the router is built**, never per request.
+- **The scope is the caller's key** (or whatever names who may answer). An answer or a cancel from another scope reaches nothing.
+- **The POST handler takes an answer before it builds a server**: `isJsonRpcResponse(body) && questions.answer(scope, body)`, then `202`.
+- **A question goes out only in a mode the client named** in its elicitation capability; any other is declined without being sent, as the spec says.
+- **Refuse before the server reads the request with `refuseJsonRpc`**: no key is a 401, and a GET or DELETE on a stateless door is a 405.
+- The kit has no MCP SDK peer. The SDK is the server's own dependency, and its `ElicitResultSchema` is what `McpQuestions` reads answers with.
