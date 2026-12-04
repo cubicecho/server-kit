@@ -5,7 +5,17 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import express from 'express';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { checkHealth, createStaticHandler, drain, mountAuthRedirects, oidcRedirectUri } from './index.ts';
+import {
+  checkHealth,
+  createStaticHandler,
+  drain,
+  HttpStatus,
+  ModelFailure,
+  mountAuthRedirects,
+  OpenAiErrorType,
+  oidcRedirectUri,
+  openAiErrorBody,
+} from './index.ts';
 
 const servers: Server[] = [];
 
@@ -311,5 +321,26 @@ describe('mountAuthRedirects', () => {
     expect(answer.headers.location).toBe(`${APP}/sign-in?error=sign_in_failed`);
     expect(log).toHaveBeenCalled();
     expect((await call(port, '/api/auth/get-session')).body).toBe('the app');
+  });
+});
+
+describe('openAiErrorBody', () => {
+  it("writes OpenAI's envelope, and leaves the status to the caller", () => {
+    expect(openAiErrorBody(ModelFailure.ModelNotFound, 'No model "x".', 'model')).toEqual({
+      error: { message: 'No model "x".', type: 'invalid_request_error', param: 'model', code: 'model_not_found' },
+    });
+    expect(ModelFailure.UpstreamTimeout.status).toBe(HttpStatus.GatewayTimeout);
+  });
+
+  it("takes a server's own failure beside the kit's", () => {
+    const RunFailure = {
+      ...ModelFailure,
+      RunCancelled: { status: HttpStatus.Conflict, type: OpenAiErrorType.InvalidRequest, code: 'run_cancelled' },
+    } as const;
+    expect(openAiErrorBody(RunFailure.RunCancelled, 'Cancelled.').error).toMatchObject({
+      type: 'invalid_request_error',
+      param: null,
+      code: 'run_cancelled',
+    });
   });
 });

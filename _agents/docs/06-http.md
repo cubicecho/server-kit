@@ -30,4 +30,6 @@ stopOnSignals(server, { before: () => scheduler.stop(), after: closeDatabase });
 - `cutOff` runs at the drain deadline and is awaited before the open connections are cut: end SSE streams there, so a client reads a clean end instead of a reset.
 - Each one that logs takes a `log`, and uses `console` without one: `checkHealth(db, version, log)`, `createStaticHandler(dir, { log })`, `mountAuthRedirects(app, { …, log })` and `stopOnSignals(server, { …, log })`. A failure comes as `(message, error)`, so the cause keeps its stack.
 - `oidcSignInUrl` and `oidcRedirectUri` name the two OIDC routes for a provider.
+- `HttpStatus` names every status a cubicecho server sends by hand. A status it lacks is added here, never in a server.
+- `openAiErrorBody(failure, message, param?)` is OpenAI's error envelope, for a door that speaks OpenAI's API and writes its own answer: `res.status(failure.status).json(openAiErrorBody(ModelFailure.ModelNotFound, 'No model "x".', 'model'))`. `ModelFailure` holds the failures every such door has (a bad request or key, a body too large, a missing model, a provider that failed, is down or timed out); a server with its own spreads it into an object of its own, each member an `OpenAiFailure` whose `type` is an `OpenAiErrorType`.
 - `toHeaders` copies Node's headers into fetch `Headers`, for a door that reads its own caller.

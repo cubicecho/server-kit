@@ -33,7 +33,7 @@ Clients branch on `extensions.code`, never on the message. Yoga masks every non-
 
 - **`ErrorCode` is a vocabulary** (`cubicecho_typescript`, "Vocabularies"): server code and tests use the member, never the word. An error only one server has, with its own `extensions.reason`, is built in that server from these codes. A code every server needs is added to the kit.
 - **`requireAuth(ctx)`** returns `ctx.userId` or throws `unauthenticated()`.
-- **`errorMessage(error)`** reads a caught `unknown` for logs and wrapped errors. Never `(error as Error).message`, never the `instanceof` ternary inline. It is not for client messages: a caught library error reaches the client only through a coded helper, with a message you wrote.
+- **`errorMessage(error)`** reads a caught `unknown` for logs and wrapped errors. It follows the `cause` chain (`Failed query: select 1: connect ECONNREFUSED …`), so a wrapper never hides why. Never `(error as Error).message`, never the `instanceof` ternary inline. It is not for client messages: a caught library error reaches the client only through a coded helper, with a message you wrote.
 - `tooComplex` is thrown by `useOperationLimits` alone.
 - **`refuseField` is graphql-casl's `fallbackError`**: `applyPermissions(schema, permissions, { fallbackError: refuseField })`. A denied field is `FORBIDDEN`, `Not allowed to call Type.field.`, so a client can tell which call to stop making, and what the rule threw is never shown. A denial that names its own error keeps it. The permission map itself is the server's (the `cubicecho-backend` skill's permissions.md).
 
@@ -76,6 +76,8 @@ export const todoInput = z.object({ title: titleSchema, notes: notesSchema }).pa
 
 - **Hand-written resolvers:** `const title = parseOrThrow(titleSchema, args.title);`, first thing.
 - **Generated writes:** in the table's `onWrite.before`, over `writtenRows(args)` (the `cubicecho-backend` skill's schema.md).
+
+**A name others type** (a workspace's slug, a provider's, a server's or an agent's) is `nameSchema('Slug')` from `/names`, never a regex of the server's own. It is a `ZodString`, so it refines and nests as above.
 
 Messages are full sentences a user could read, and name the right tool in a refusal (`'Use setDoneLane to choose which lane marks a todo done.'`). Every string column gets a `.max()` from its table's group; the body cap bounds a request, not a column. `.min(1)` is not a setting: no other number would be right.
 
