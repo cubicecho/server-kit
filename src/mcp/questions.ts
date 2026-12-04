@@ -1,10 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  type ElicitRequest,
-  type ElicitResult,
-  ElicitResultSchema,
-  type JSONRPCResponse,
-} from '@modelcontextprotocol/sdk/types.js';
+import { type ElicitRequest, type ElicitResult, type JSONRPCResponse, specTypeSchemas } from '@cubicecho/mcp-host';
 
 /** The answer to a question nobody answered, or answered with an error or a malformed result. */
 const DECLINED: ElicitResult = { action: 'decline' };
@@ -26,6 +21,10 @@ interface Waiting {
 /**
  * The questions a stateless MCP door's work is waiting on. With no session, a client's answer arrives as a POST of its
  * own, and is matched here by the question's id, within the scope it was asked in.
+ *
+ * This is for 2025-era clients, which a server asks with `elicitation/create`. A 2026-07-28 client is asked in-band
+ * instead: the tool returns `inputRequired(...)` and the client retries the call with its answers, so nothing waits
+ * between requests and this class isn't needed for it.
  */
 export class McpQuestions {
   private readonly questions = new Map<string, Waiting>();
@@ -108,8 +107,10 @@ export class McpQuestions {
     if (waiting === undefined || waiting.scope !== scope) {
       return false;
     }
-    const parsed = ElicitResultSchema.safeParse('result' in message ? message.result : undefined);
-    waiting.finish(parsed.success ? parsed.data : DECLINED);
+    const checked = specTypeSchemas.ElicitResult['~standard'].validate(
+      'result' in message ? message.result : undefined,
+    );
+    waiting.finish(checked.issues === undefined ? checked.value : DECLINED);
     return true;
   }
 }

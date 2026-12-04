@@ -1,3 +1,12 @@
+export {
+  createMcpHttpHandler,
+  createMcpServer,
+  currentNodeRequest,
+  type HostRequestContext,
+  type McpExtension,
+  MODERN_PROTOCOL_VERSION,
+  SUPPORTED_PROTOCOL_VERSIONS,
+} from '@cubicecho/mcp-host';
 export { MCP_DEFAULTS, type McpSettings } from './defaults.ts';
 export { type McpEndpointOptions, mcpEndpoint } from './discovery.ts';
 export {

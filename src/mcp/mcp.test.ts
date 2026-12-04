@@ -1,7 +1,7 @@
 import type { Server } from 'node:http';
 import { createHttpHandler } from '@cubicecho/graphql-mcp';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { ProtocolEra } from '@cubicecho/mcp-host';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import express from 'express';
 import { buildSchema, GraphQLObjectType } from 'graphql';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -50,7 +50,13 @@ function served() {
   return schema;
 }
 
-describe('the MCP helpers, through a real client', () => {
+/** Each era a client may speak, and how a client asks for it. */
+const ERAS = [
+  { era: ProtocolEra.Modern, mode: 'auto' },
+  { era: ProtocolEra.Legacy, mode: 'legacy' },
+] as const;
+
+describe.each(ERAS)('the MCP helpers, through a real client on the $era era', ({ era, mode }) => {
   let server: Server;
   let client: Client;
 
@@ -67,7 +73,7 @@ describe('the MCP helpers, through a real client', () => {
     await new Promise<void>((done) => server.once('listening', done));
     const address = server.address();
     const port = typeof address === 'object' && address !== null ? address.port : 0;
-    client = new Client({ name: 'test', version: '1' });
+    client = new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode } });
     const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
       requestInit: { headers: { 'x-api-key': 'k', 'x-forwarded-for': '203.0.113.9' } },
     });
@@ -92,6 +98,10 @@ describe('the MCP helpers, through a real client', () => {
     expect(found).toBeDefined();
     return { json: JSON.stringify(found?.inputSchema), ...found };
   }
+
+  it('speaks the era it was asked for', () => {
+    expect(client.getProtocolEra()).toBe(era);
+  });
 
   it('reads the caller from the headers and the address Express trusts', async () => {
     const result = await client.callTool({ name: 'caller', arguments: {} });
