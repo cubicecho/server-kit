@@ -1,7 +1,14 @@
 import type { Server } from 'node:http';
 import { createHttpHandler } from '@cubicecho/graphql-mcp';
 import { DiscoveryMethod, discoverServer } from '@cubicecho/mcp-discovery';
-import { createMcpHttpHandler, createMcpServer, MODERN_PROTOCOL_VERSION, ProtocolEra } from '@cubicecho/mcp-host';
+import {
+  createMcpHttpHandler,
+  createMcpServer,
+  isLegacyRequest,
+  LegacyServing,
+  MODERN_PROTOCOL_VERSION,
+  ProtocolEra,
+} from '@cubicecho/mcp-host';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import express from 'express';
 import { buildSchema, GraphQLObjectType } from 'graphql';
@@ -224,9 +231,51 @@ describe('server/discover, without a key', () => {
     });
     const { server, url } = await listen(app);
     try {
-      expect((await discoverServer(url)).serverInfo.name).toBe('agents');
+      const found = await discoverServer(url);
+      expect(found.method).toBe(DiscoveryMethod.Discover);
+      expect(found.serverInfo.name).toBe('agents');
       const client = new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode: 'legacy' } });
       await expect(client.connect(new StreamableHTTPClientTransport(new URL(url)))).rejects.toThrow();
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+
+  it('reaches a door with its own 2025-era transport only through createMcpHttpHandler', async () => {
+    const register = vi.fn();
+    const modern = createMcpHttpHandler(
+      createMcpServer({ name: 'agents', version: '1', capabilities: { tools: {} }, register }),
+      { legacy: LegacyServing.Reject },
+    );
+    const app = express();
+    app.post('/mcp', express.json(), async (request, response) => {
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(request.headers)) {
+        if (typeof value === 'string') {
+          headers.set(name, value);
+        }
+      }
+      const asked = new Request(new URL(request.originalUrl, 'http://door'), { method: request.method, headers });
+      const isLegacy = await isLegacyRequest(asked, request.body);
+      const isAllowed = request.get('x-api-key') === 'k' || (isLegacy === false && isDiscoverRequest(request.body));
+      if (isAllowed === false) {
+        refuseJsonRpc(response, HttpStatus.Unauthorized, 'Send x-api-key.');
+        return;
+      }
+      if (isLegacy) {
+        refuseJsonRpc(response, HttpStatus.BadRequest, "The door's own transport.");
+        return;
+      }
+      await modern(request, response);
+    });
+    const { server, url } = await listen(app);
+    try {
+      const found = await discoverServer(url);
+      expect(found.method).toBe(DiscoveryMethod.Discover);
+      expect(found.serverInfo.name).toBe('agents');
+      expect(found.capabilities.tools).toBeDefined();
+      expect(register).toHaveBeenCalled();
     } finally {
       server.closeAllConnections();
       server.close();
