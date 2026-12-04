@@ -23,15 +23,20 @@ Clients branch on `extensions.code`, never on the message. Yoga masks every non-
 | `TOO_MANY_REQUESTS` | `TooManyRequests` | Rate limited. `extensions.retryAfter` says how many seconds to wait |
 | `CONFLICT` | `Conflict` | The request is fine, but the instance is in a state that refuses it, such as pairing a provider twice |
 | `FORBIDDEN` | `Forbidden` | The *kind* of caller may never do this (a permission rule, a role). **Never for ownership** |
-| `QUERY_TOO_COMPLEX` | `QueryTooComplex` | Too deep, too aliased or too costly. A client bug: fix the query |
+| `QUERY_TOO_COMPLEX` | `QueryTooComplex` | Too deep, too aliased, too costly or too long. A client bug: fix the query |
+| `UPSTREAM_FAILED` | `UpstreamFailed` | Something the server called for the caller answered with a failure, or couldn't be reached |
+| `UPSTREAM_TIMEOUT` | `UpstreamTimeout` | Something the server called for the caller didn't answer in time |
+| `UNAVAILABLE` | `Unavailable` | What the request needs can't be used right now, such as an upstream backed off after crashing. Retry later |
 | `DRIZZLE_LIMIT_EXCEEDED` | none | A `limit` above the maximum page size. drizzle-graphql's own, passed through. Page instead |
-| `INTERNAL_SERVER_ERROR` | none | Anything masked. Yoga sets it; never throw it yourself |
+| `INTERNAL_SERVER_ERROR` | `Internal` | Anything masked. Yoga sets it; never throw it yourself in GraphQL. The member is for HTTP envelopes and clients |
 
 ## The helpers
 
-`ErrorCode`, `badInput`, `notFound`, `forbidden`, `conflict`, `unauthenticated`, `rateLimited`, `tooComplex`, `requireAuth`, `parseOrThrow` and `errorMessage`, all from `@cubicecho/server-kit/graphql`. No server writes its own.
+`ErrorCode`, `codedError`, `badInput`, `notFound`, `forbidden`, `conflict`, `unauthenticated`, `rateLimited`, `upstreamFailed`, `upstreamTimeout`, `unavailable`, `tooComplex`, `requireAuth`, `parseOrThrow` and `errorMessage`, all from `@cubicecho/server-kit/graphql`. No server writes its own.
 
-- **`ErrorCode` is a vocabulary** (`cubicecho_typescript`, "Vocabularies"): server code and tests use the member, never the word. An error only one server has, with its own `extensions.reason`, is built in that server from these codes. A code every server needs is added to the kit.
+- **`ErrorCode` is a vocabulary** (`cubicecho_typescript`, "Vocabularies"): server code and tests use the member, never the word. An error only one server has, with its own `extensions.reason`, is built with `codedError(code, message, { reason })`. A code only one server has goes in that server's own vocabulary, `{ ...ErrorCode, Paused: 'PAUSED' } as const`, built with `codedError` too. A code every server needs is added to the kit.
+- **`detail` is for a person, the code for a client.** Every factory takes an optional last `detail` (`upstreamFailed('Server "x" crashed.', stderrTail)`), put in `extensions.detail`. A client never branches on it, and it never holds a credential or a row.
+- **`parseOrThrow(schema, value, label?)`** names the field (`Install is invalid (transport.url: Invalid URL).`) and lists every issue in `extensions.detail`. Pass a label wherever a caller could send more than one kind of value.
 - **`requireAuth(ctx)`** returns `ctx.userId` or throws `unauthenticated()`.
 - **`errorMessage(error)`** reads a caught `unknown` for logs and wrapped errors. It follows the `cause` chain (`Failed query: select 1: connect ECONNREFUSED …`), so a wrapper never hides why. Never `(error as Error).message`, never the `instanceof` ternary inline. It is not for client messages: a caught library error reaches the client only through a coded helper, with a message you wrote.
 - `tooComplex` is thrown by `useOperationLimits` alone.
@@ -72,7 +77,7 @@ const notesSchema = z.string().max(TODO_DEFAULTS.maxNotesLength).nullable();
 export const todoInput = z.object({ title: titleSchema, notes: notesSchema }).partial();
 ```
 
-`parseOrThrow(schema, value)` throws `BAD_USER_INPUT` with the first issue's message. Where it runs:
+`parseOrThrow(schema, value, label?)` throws `BAD_USER_INPUT` naming the first issue's field, with every issue in `extensions.detail`. Where it runs:
 
 - **Hand-written resolvers:** `const title = parseOrThrow(titleSchema, args.title);`, first thing.
 - **Generated writes:** in the table's `onWrite.before`, over `writtenRows(args)` (the `cubicecho-backend` skill's schema.md).

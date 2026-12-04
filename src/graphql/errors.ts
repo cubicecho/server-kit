@@ -12,19 +12,53 @@ export const ErrorCode = {
   QueryTooComplex: 'QUERY_TOO_COMPLEX',
   Forbidden: 'FORBIDDEN',
   Conflict: 'CONFLICT',
+  /** Something the server called on the caller's behalf answered with a failure, or couldn't be reached. */
+  UpstreamFailed: 'UPSTREAM_FAILED',
+  /** Something the server called on the caller's behalf didn't answer in time. */
+  UpstreamTimeout: 'UPSTREAM_TIMEOUT',
+  /** What the request needs can't be used right now, such as an upstream backed off after crashing. Try again later. */
+  Unavailable: 'UNAVAILABLE',
+  /** The server's own failure. Yoga masks an unexpected error with it, so a server never throws it in GraphQL. */
+  Internal: 'INTERNAL_SERVER_ERROR',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
+
+/** What an error carries in `extensions` besides its code. */
+export interface ErrorExtensions {
+  /** Diagnostics a person reads and a client doesn't branch on, such as the tail of a crashed server's stderr. */
+  detail?: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Builds a coded error: one of the kit's codes with more in `extensions`, or a code of the app's own.
+ *
+ * @typeParam Code - The code's type: the kit's `ErrorCode`, or an app's vocabulary that widens it.
+ * @param code - The `extensions.code` value. It wins over a `code` in `extensions`.
+ * @param message - Client-readable message.
+ * @param [extensions] - The rest of `extensions`. An empty `detail` is left out.
+ * @returns The error, for the caller to throw.
+ */
+export function codedError<Code extends string = ErrorCode>(
+  code: Code,
+  message: string,
+  extensions: ErrorExtensions = {},
+): GraphQLError {
+  const { detail, ...rest } = extensions;
+  const hasDetail = detail !== undefined && detail !== '';
+  return new GraphQLError(message, { extensions: { ...rest, ...(hasDetail ? { detail } : {}), code } });
+}
 
 /**
  * Makes an error factory for one code.
  *
  * @param code - The `extensions.code` value.
- * @returns A function from message to error.
+ * @returns A function from message, and diagnostics for `extensions.detail`, to error.
  */
 const withCode =
   (code: ErrorCode) =>
-  (message: string): GraphQLError =>
-    new GraphQLError(message, { extensions: { code } });
+  (message: string, detail?: string): GraphQLError =>
+    codedError(code, message, { detail });
 
 /** Arguments the caller can fix. */
 export const badInput = withCode(ErrorCode.BadUserInput);
@@ -34,15 +68,22 @@ export const notFound = withCode(ErrorCode.NotFound);
 export const forbidden = withCode(ErrorCode.Forbidden);
 /** The request is fine, but the instance is in a state that refuses it. */
 export const conflict = withCode(ErrorCode.Conflict);
+/** Something called on the caller's behalf failed, or couldn't be reached. */
+export const upstreamFailed = withCode(ErrorCode.UpstreamFailed);
+/** Something called on the caller's behalf didn't answer in time. */
+export const upstreamTimeout = withCode(ErrorCode.UpstreamTimeout);
+/** What the request needs can't be used right now. */
+export const unavailable = withCode(ErrorCode.Unavailable);
 
 /**
  * Builds the signed-out refusal. Clients drop their session on it.
  *
  * @param [message] - Client-readable message.
+ * @param [detail] - Diagnostics, in `extensions.detail`.
  * @returns The error, for the caller to throw.
  */
-export function unauthenticated(message = 'Not authenticated'): GraphQLError {
-  return new GraphQLError(message, { extensions: { code: ErrorCode.Unauthenticated } });
+export function unauthenticated(message = 'Not authenticated', detail?: string): GraphQLError {
+  return codedError(ErrorCode.Unauthenticated, message, { detail });
 }
 
 /**
@@ -50,10 +91,11 @@ export function unauthenticated(message = 'Not authenticated'): GraphQLError {
  *
  * @param message - Client-readable message.
  * @param retryAfter - Seconds until the caller may try again.
+ * @param [detail] - Diagnostics, in `extensions.detail`.
  * @returns The error, for the caller to throw.
  */
-export function rateLimited(message: string, retryAfter: number): GraphQLError {
-  return new GraphQLError(message, { extensions: { code: ErrorCode.TooManyRequests, retryAfter } });
+export function rateLimited(message: string, retryAfter: number, detail?: string): GraphQLError {
+  return codedError(ErrorCode.TooManyRequests, message, { retryAfter, detail });
 }
 
 /**
@@ -63,9 +105,7 @@ export function rateLimited(message: string, retryAfter: number): GraphQLError {
  * @returns The error, answered as a 400.
  */
 export function tooComplex(message: string): GraphQLError {
-  return new GraphQLError(message, {
-    extensions: { code: ErrorCode.QueryTooComplex, http: { status: BAD_REQUEST } },
-  });
+  return codedError(ErrorCode.QueryTooComplex, message, { http: { status: BAD_REQUEST } });
 }
 
 /**
