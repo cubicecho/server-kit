@@ -1,3 +1,10 @@
+# [0.18.0](https://github.com/cubicecho/server-kit/compare/v0.17.0...v0.18.0) (2026-12-04)
+
+
+### Features
+
+* **graphql:** upstream error codes, codedError, detail, and a parseOrThrow that names the field ([e965b12](https://github.com/cubicecho/server-kit/commit/e965b1271a11ba8e81c8b39fdae69386a81a9a38)), closes [#22](https://github.com/cubicecho/server-kit/issues/22) [#23](https://github.com/cubicecho/server-kit/issues/23)
+
 # [0.17.0](https://github.com/cubicecho/server-kit/compare/v0.16.0...v0.17.0) (2026-12-04)
 
 
