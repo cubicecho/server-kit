@@ -55,6 +55,10 @@
       "types": "./dist/mcp/index.d.ts",
       "import": "./dist/mcp/index.js"
     },
+    "./names": {
+      "types": "./dist/names/index.d.ts",
+      "import": "./dist/names/index.js"
+    },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js"
@@ -86,6 +90,7 @@
     "@cubicecho/graphql-mdns-discovery": "^1.2.0",
     "@cubicecho/mcp-discovery": ">=0.7.0 <0.9.0",
     "@electric-sql/pglite": "^0.5.0",
+    "@modelcontextprotocol/sdk": "^1.30.0",
     "better-auth": ">=1.7.28 <1.8.0",
     "bonjour-service": "^1.4.0",
     "drizzle-orm": "1.0.0-rc.5",
@@ -93,7 +98,8 @@
     "graphql": "^16.0.0",
     "graphql-yoga": "^6.0.0",
     "postgres": "^3.4.0 || ^4.0.0",
-    "vitest": "^5.0.0"
+    "vitest": "^5.0.0",
+    "zod": "^4.6.5"
   },
   "peerDependenciesMeta": {
     "@better-auth/sso": {
@@ -114,6 +120,9 @@
     "@electric-sql/pglite": {
       "optional": true
     },
+    "@modelcontextprotocol/sdk": {
+      "optional": true
+    },
     "better-auth": {
       "optional": true
     },
@@ -124,6 +133,9 @@
       "optional": true
     },
     "vitest": {
+      "optional": true
+    },
+    "zod": {
       "optional": true
     }
   },

@@ -2,6 +2,13 @@ export { type AuthRedirectOptions, mountAuthRedirects, oidcRedirectUri, oidcSign
 export { HTTP_DEFAULTS, type HttpSettings } from './defaults.ts';
 export { toHeaders } from './headers.ts';
 export { checkHealth, type Health } from './health.ts';
+export {
+  ModelFailure,
+  type OpenAiErrorBody,
+  OpenAiErrorType,
+  type OpenAiFailure,
+  openAiErrorBody,
+} from './openai-error.ts';
 export { drain, type ShutdownSteps, stopOnSignals } from './shutdown.ts';
 export { createStaticHandler, type StaticHandler, type StaticLog } from './static.ts';
 export { HttpStatus } from './status.ts';
