@@ -81,6 +81,8 @@ function serve() {
         deepWrapped: String
         restated: String
         realQuery: String
+        driverOnly: String
+        postgresJs: String
       }
       type Subscription {
         node: Node
@@ -116,6 +118,22 @@ function serve() {
         restated: () => {
           const failed = queryErrorWithValues();
           throw new Error(`could not create the user: ${failed.message}`, { cause: failed });
+        },
+        // A driver's own error, with no drizzle around it.
+        driverOnly: async () => {
+          await client.query('insert into sessions (token) values ($1)', ['hunter2']);
+          return 'saved';
+        },
+        // What postgres-js throws: the row in `detail`, the values in `parameters`.
+        postgresJs: () => {
+          const driver = Object.assign(new Error('duplicate key value violates unique constraint "users_email"'), {
+            severity: 'ERROR',
+            code: '23505',
+            detail: 'Key (email)=(hunter2) already exists.',
+            query: 'insert into "users" values ($1)',
+            parameters: ['hunter2'],
+          });
+          throw new Error('could not save', { cause: driver });
         },
         realQuery: async () => {
           await db.insert(sessions).values({ token: 'hunter2' });
@@ -261,15 +279,28 @@ describe('errors', () => {
     },
   );
 
-  it('logs a real failed query without the row it was refused for', async () => {
+  // A driver's own error is thrown from its internals, so its frames are the driver's.
+  it.each([
+    ['realQuery', 'graphql.test.ts'],
+    ['driverOnly', 'pglite'],
+  ])('logs %s without the row it was refused for', async (field, frame) => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { text } = await send('{ realQuery }');
+    const { text } = await send(`{ ${field} }`);
     expect(text).not.toContain('saved');
     expect(log).toHaveBeenCalledTimes(1);
     const printed = inspect(log.mock.calls, { depth: null });
     expect(printed).not.toContain('hunter2');
-    expect(printed).toContain('insert into "sessions"');
     expect(printed).toContain('short_token');
+    expect(printed).toContain(frame);
+  });
+
+  it("logs a driver's error without its detail or parameters", async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await send('{ postgresJs }');
+    expect(log).toHaveBeenCalledTimes(1);
+    const printed = inspect(log.mock.calls, { depth: null });
+    expect(printed).not.toContain('hunter2');
+    expect(printed).toContain('users_email" (23505)');
     expect(printed).toContain('graphql.test.ts');
   });
 
