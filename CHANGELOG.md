@@ -1,3 +1,25 @@
+# [0.20.0](https://github.com/cubicecho/server-kit/compare/v0.19.0...v0.20.0) (2026-12-04)
+
+
+### Bug Fixes
+
+* **discovery:** keep the instance name to one DNS label ([7256b4f](https://github.com/cubicecho/server-kit/commit/7256b4fd3cc79680404fcf7b257e3babcadff469))
+
+
+### Features
+
+* **discovery:** announce MCP doors for server/discover, on mcp-discovery 1 ([5dbdc17](https://github.com/cubicecho/server-kit/commit/5dbdc173561535a77548223433c55954cb842bb1))
+
+
+### BREAKING CHANGES
+
+* **discovery:** the optional peer @cubicecho/mcp-discovery is ^1.0.0,
+and 0.7 and 0.8 are no longer accepted. mcpEndpoint and
+McpEndpointOptions are gone from /mcp, with the card and catalog they
+built: serve no discovery document for the MCP door, and pass
+mcpRequiredHeaders to createLanAdvertiser instead of auth.
+discoveryNames no longer returns publisher, the urn:air id's part.
+
 # [0.19.0](https://github.com/cubicecho/server-kit/compare/v0.18.0...v0.19.0) (2026-12-04)
 
 
