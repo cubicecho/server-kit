@@ -1,3 +1,10 @@
+# [0.16.0](https://github.com/cubicecho/server-kit/compare/v0.15.0...v0.16.0) (2026-12-04)
+
+
+### Features
+
+* **graphql:** errorMessage follows the cause chain ([6d4edb8](https://github.com/cubicecho/server-kit/commit/6d4edb8f8e486678220c1f079854686e4134d223)), closes [#37](https://github.com/cubicecho/server-kit/issues/37)
+
 # [0.15.0](https://github.com/cubicecho/server-kit/compare/v0.14.2...v0.15.0) (2026-12-04)
 
 
