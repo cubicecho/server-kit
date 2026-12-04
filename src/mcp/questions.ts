@@ -1,60 +1,35 @@
 import { randomUUID } from 'node:crypto';
+import {
+  type ElicitRequest,
+  type ElicitResult,
+  ElicitResultSchema,
+  type JSONRPCResponse,
+} from '@modelcontextprotocol/sdk/types.js';
 
-/**
- * Reads a client's answer, by the one method of a zod schema used here: the MCP SDK's `ElicitResultSchema` has it, so
- * the kit needs no SDK.
- *
- * @typeParam Answer - What an answer parses to.
- */
-export interface AnswerParser<Answer> {
-  safeParse: (value: unknown) => { success: true; data: Answer } | { success: false };
-}
+/** The answer to a question nobody answered, or answered with an error or a malformed result. */
+const DECLINED: ElicitResult = { action: 'decline' };
 
-/**
- * Puts a question to the client on an open request's stream, as `elicitation/create` with the given id.
- *
- * @typeParam Question - What a question holds: the SDK's `ElicitRequest['params']`.
- */
-export type SendQuestion<Question> = (id: string, question: Question) => void;
+/** A question a server puts to a client: `elicitation/create`'s params. */
+export type Question = ElicitRequest['params'];
 
-/** What `McpQuestions` reads answers with. */
-export interface McpQuestionsOptions<Answer> {
-  /** Parses a client's result: the SDK's `ElicitResultSchema`. */
-  answer: AnswerParser<Answer>;
-  /** The answer for a question nobody answered, or answered with an error or a malformed result: `{ action: 'decline' }`. */
-  declined: Answer;
-}
+/** Puts a question to the client on an open request's stream, as `elicitation/create` with the given id. */
+export type SendQuestion = (id: string, question: Question) => void;
 
 /** A question waiting for a client's answer. */
-interface Waiting<Question, Answer> {
+interface Waiting {
   askerId: string;
   scope: string;
   question: Question;
-  finish: (answer: Answer) => void;
+  finish: (answer: ElicitResult) => void;
 }
 
 /**
  * The questions a stateless MCP door's work is waiting on. With no session, a client's answer arrives as a POST of its
  * own, and is matched here by the question's id, within the scope it was asked in.
- *
- * @typeParam Question - What a question holds: the SDK's `ElicitRequest['params']`.
- * @typeParam Answer - What an answer holds: the SDK's `ElicitResult`.
  */
-export class McpQuestions<Question, Answer> {
-  private readonly questions = new Map<string, Waiting<Question, Answer>>();
-  private readonly followers = new Map<string, SendQuestion<Question>>();
-  private readonly parser: AnswerParser<Answer>;
-  private readonly declined: Answer;
-
-  /**
-   * Builds an empty set of questions.
-   *
-   * @param options - How an answer is read, and what a decline is.
-   */
-  constructor({ answer, declined }: McpQuestionsOptions<Answer>) {
-    this.parser = answer;
-    this.declined = declined;
-  }
+export class McpQuestions {
+  private readonly questions = new Map<string, Waiting>();
+  private readonly followers = new Map<string, SendQuestion>();
 
   /**
    * Puts a question to whoever follows the asker, now or once one does.
@@ -63,16 +38,16 @@ export class McpQuestions<Question, Answer> {
    * @param scope - Who may answer: an answer from another scope is not taken.
    * @param question - The question.
    * @param signal - Aborted when the answer is no longer wanted.
-   * @returns The answer, or the decline once the signal aborts.
+   * @returns The answer, or a decline once the signal aborts.
    */
-  ask(askerId: string, scope: string, question: Question, signal: AbortSignal): Promise<Answer> {
+  ask(askerId: string, scope: string, question: Question, signal: AbortSignal): Promise<ElicitResult> {
     if (signal.aborted) {
-      return Promise.resolve(this.declined);
+      return Promise.resolve(DECLINED);
     }
     const id = randomUUID();
     return new Promise((resolve) => {
-      const onAbort = () => finish(this.declined);
-      const finish = (answer: Answer) => {
+      const onAbort = () => finish(DECLINED);
+      const finish = (answer: ElicitResult) => {
         this.questions.delete(id);
         signal.removeEventListener('abort', onAbort);
         resolve(answer);
@@ -90,7 +65,7 @@ export class McpQuestions<Question, Answer> {
    * @param send - Puts a question on the request's stream.
    * @param signal - Aborted when the request ends.
    */
-  follow(askerId: string, send: SendQuestion<Question>, signal: AbortSignal): void {
+  follow(askerId: string, send: SendQuestion, signal: AbortSignal): void {
     if (signal.aborted) {
       return;
     }
@@ -125,16 +100,16 @@ export class McpQuestions<Question, Answer> {
    * Takes a client's JSON-RPC response, if it answers an open question.
    *
    * @param scope - The scope of the request it came with.
-   * @param message - The request's body: see `isJsonRpcResponse`.
+   * @param message - The request's body, once `isJsonRpcResponse` has said it is a response.
    * @returns true when it was the answer to a question of that scope. An error or a malformed result declines.
    */
-  answer(scope: string, message: { id?: unknown; result?: unknown }): boolean {
+  answer(scope: string, message: JSONRPCResponse): boolean {
     const waiting = typeof message.id === 'string' ? this.questions.get(message.id) : undefined;
     if (waiting === undefined || waiting.scope !== scope) {
       return false;
     }
-    const parsed = this.parser.safeParse(message.result);
-    waiting.finish(parsed.success ? parsed.data : this.declined);
+    const parsed = ElicitResultSchema.safeParse('result' in message ? message.result : undefined);
+    waiting.finish(parsed.success ? parsed.data : DECLINED);
     return true;
   }
 }

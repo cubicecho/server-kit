@@ -96,4 +96,4 @@ A door that is not a generated schema (ai-router's and agent-router's agents doo
 - **The POST handler takes an answer before it builds a server**: `isJsonRpcResponse(body) && questions.answer(scope, body)`, then `202`.
 - **A question goes out only in a mode the client named** in its elicitation capability; any other is declined without being sent, as the spec says.
 - **Refuse before the server reads the request with `refuseJsonRpc`**: no key is a 401, and a GET or DELETE on a stateless door is a 405.
-- The kit has no MCP SDK peer. The SDK is the server's own dependency, and its `ElicitResultSchema` is what `McpQuestions` reads answers with.
+- This part of `/mcp` needs `@modelcontextprotocol/sdk` (^1.30), an optional peer the server installs itself. `new McpQuestions()` takes nothing: it reads answers with the SDK's `ElicitResultSchema`, and declines one that doesn't parse.

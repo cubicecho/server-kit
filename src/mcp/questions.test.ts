@@ -6,10 +6,9 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import {
   CallToolRequestSchema,
   CancelledNotificationSchema,
-  type ElicitRequest,
   ElicitRequestSchema,
   type ElicitResult,
-  ElicitResultSchema,
+  type JSONRPCResponse,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import express, { type Request, type Response } from 'express';
@@ -21,15 +20,6 @@ const DECLINED: ElicitResult = { action: 'decline' };
 /** The scope a key reads as, in these tests. */
 const SCOPE = 'k';
 
-/**
- * Builds the questions the way a door does, over the SDK's own schema.
- *
- * @returns Empty questions.
- */
-function newQuestions() {
-  return new McpQuestions<ElicitRequest['params'], ElicitResult>({ answer: ElicitResultSchema, declined: DECLINED });
-}
-
 /** A question with a one-field form. */
 const QUESTION = {
   mode: 'form' as const,
@@ -37,27 +27,41 @@ const QUESTION = {
   requestedSchema: { type: 'object' as const, properties: { name: { type: 'string' as const } } },
 };
 
+/**
+ * Builds a client's response to a question.
+ *
+ * @param id - The question's id.
+ * @param result - What the client answered.
+ * @returns The JSON-RPC response.
+ */
+function response(id: string | undefined, result: Record<string, unknown>): JSONRPCResponse {
+  return { jsonrpc: '2.0', id: id ?? '', result };
+}
+
 describe('McpQuestions', () => {
   it('sends a question to a follower who comes later, and takes the answer within its scope only', async () => {
-    const questions = newQuestions();
+    const questions = new McpQuestions();
     const asked = questions.ask('run', SCOPE, QUESTION, new AbortController().signal);
     expect(questions.isAsking('run')).toBe(true);
     const sent: string[] = [];
     questions.follow('run', (id) => sent.push(id), new AbortController().signal);
     const [id] = sent;
-    expect(questions.answer('other', { id, result: { action: 'accept', content: { name: 'x' } } })).toBe(false);
-    expect(questions.answer(SCOPE, { id, result: { action: 'accept', content: { name: 'x' } } })).toBe(true);
+    expect(questions.answer('other', response(id, { action: 'accept', content: { name: 'x' } }))).toBe(false);
+    expect(questions.answer(SCOPE, response(id, { action: 'accept', content: { name: 'x' } }))).toBe(true);
     expect(await asked).toEqual({ action: 'accept', content: { name: 'x' } });
     expect(questions.isAsking('run')).toBe(false);
   });
 
   it('declines a malformed answer, and a question whose signal aborts', async () => {
-    const questions = newQuestions();
+    const questions = new McpQuestions();
     const sent: string[] = [];
     questions.follow('run', (id) => sent.push(id), new AbortController().signal);
     const malformed = questions.ask('run', SCOPE, QUESTION, new AbortController().signal);
-    questions.answer(SCOPE, { id: sent[0], result: { action: 'maybe' } });
+    questions.answer(SCOPE, response(sent[0], { action: 'maybe' }));
     expect(await malformed).toEqual(DECLINED);
+    const refused = questions.ask('run', SCOPE, QUESTION, new AbortController().signal);
+    questions.answer(SCOPE, { jsonrpc: '2.0', id: sent[1] ?? '', error: { code: -1, message: 'no' } });
+    expect(await refused).toEqual(DECLINED);
     const stop = new AbortController();
     const abandoned = questions.ask('run', SCOPE, QUESTION, stop.signal);
     stop.abort();
@@ -66,7 +70,7 @@ describe('McpQuestions', () => {
   });
 
   it('stops sending to a follower whose request ended', () => {
-    const questions = newQuestions();
+    const questions = new McpQuestions();
     const sent: string[] = [];
     const ended = new AbortController();
     questions.follow('run', (id) => sent.push(id), ended.signal);
@@ -78,8 +82,9 @@ describe('McpQuestions', () => {
 
 describe('isJsonRpcResponse', () => {
   it('takes a result or an error with an id, and never a request', () => {
+    expect(isJsonRpcResponse({ id: 'q', result: {} })).toBe(false);
     expect(isJsonRpcResponse({ jsonrpc: '2.0', id: 'q', result: {} })).toBe(true);
-    expect(isJsonRpcResponse({ jsonrpc: '2.0', id: 'q', error: { code: 1 } })).toBe(true);
+    expect(isJsonRpcResponse({ jsonrpc: '2.0', id: 'q', error: { code: 1, message: 'no' } })).toBe(true);
     expect(isJsonRpcResponse({ jsonrpc: '2.0', id: 1, method: 'tools/call' })).toBe(false);
     expect(isJsonRpcResponse({ jsonrpc: '2.0', result: {} })).toBe(false);
     expect(isJsonRpcResponse(null)).toBe(false);
@@ -107,7 +112,7 @@ describe('a stateless door, through a real client', () => {
   let http: HttpServer;
   let url: URL;
   const calls = new McpCalls();
-  const questions = newQuestions();
+  const questions = new McpQuestions();
   /** Whether the `wait` tool has started, and whether it has seen its cancel. */
   const wait = { started: false, cancelled: false };
 

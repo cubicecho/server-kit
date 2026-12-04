@@ -1,3 +1,9 @@
+import {
+  isJSONRPCErrorResponse,
+  isJSONRPCResultResponse,
+  type JSONRPCResponse,
+  type RequestId,
+} from '@modelcontextprotocol/sdk/types.js';
 import type { Response } from 'express';
 import type { HttpStatus } from '../http/status.ts';
 
@@ -20,16 +26,11 @@ export function refuseJsonRpc(response: Response, status: HttpStatus, message: s
  * Whether a request's body is a client's JSON-RPC response, which is how it answers a server's question.
  *
  * @param body - The parsed body.
- * @returns true for an object with an id and a result or an error, and no method.
+ * @returns true for a result or an error with an id, and never for a request.
  */
-export function isJsonRpcResponse(body: unknown): body is { id: unknown; result?: unknown; error?: unknown } {
-  const isObject = typeof body === 'object' && body !== null;
-  const hasOutcome = isObject && ('result' in body || 'error' in body);
-  return hasOutcome && Reflect.get(body, 'method') === undefined && Reflect.get(body, 'id') !== undefined;
+export function isJsonRpcResponse(body: unknown): body is JSONRPCResponse {
+  return isJSONRPCResultResponse(body) || isJSONRPCErrorResponse(body);
 }
-
-/** A JSON-RPC request's id. */
-export type RequestId = string | number;
 
 /** A call that a cancel can reach: its signal, and how it says it is over. */
 export interface TrackedCall {

@@ -1,6 +1,6 @@
 # MCP
 
-`@cubicecho/server-kit/mcp` has what every MCP door over a drizzle-graphql schema shares: how the caller is read, and the options that keep the listing small. It needs `@cubicecho/graphql-mcp`, an optional peer. It also has what a stateless door written on the MCP SDK needs to ask a client questions and take its cancels; that part needs no peer.
+`@cubicecho/server-kit/mcp` has what every MCP door over a drizzle-graphql schema shares: how the caller is read, and the options that keep the listing small. It needs `@cubicecho/graphql-mcp`, an optional peer. It also has what a stateless door written on the MCP SDK needs to ask a client questions and take its cancels; that part needs `@modelcontextprotocol/sdk`, an optional peer, instead.
 
 ```ts
 import { createHttpHandler } from '@cubicecho/graphql-mcp';
@@ -38,14 +38,10 @@ A stateless `/mcp` builds a fresh server for every POST, so a client's answer to
 
 ```ts
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { type ElicitRequest, type ElicitResult, ElicitResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { HttpStatus } from '@cubicecho/server-kit/http';
 import { isJsonRpcResponse, McpCalls, McpQuestions, refuseJsonRpc } from '@cubicecho/server-kit/mcp';
 
-const questions = new McpQuestions<ElicitRequest['params'], ElicitResult>({
-  answer: ElicitResultSchema,
-  declined: { action: 'decline' },
-});
+const questions = new McpQuestions();
 const calls = new McpCalls();
 
 // In the tools/call handler, for a caller of scope `keyId`:
@@ -70,9 +66,10 @@ router.post('/', async (request, response) => {
 router.all('/', (_request, response) => refuseJsonRpc(response, HttpStatus.MethodNotAllowed, 'POST each request.'));
 ```
 
+- `isJsonRpcResponse(body)` is the SDK's result or error response, and narrows the body to `JSONRPCResponse`, which `answer(scope, body)` takes.
 - `ask(askerId, scope, question, signal)` waits for the answer. A question asked before anyone follows the asker is sent when one does, so a task's `tasks/result` can pick it up later.
 - An answer is taken only within the scope it was asked in, so one key can't answer another's question. An error, a malformed result or an aborted signal is the `declined` answer.
 - `isAsking(askerId)` says whether one of its questions is open: a task's status is `input_required` then.
-- The kit has no MCP SDK peer: `answer` is any parser with zod's `safeParse`, such as the SDK's `ElicitResultSchema`.
+- A question is the SDK's `ElicitRequest['params']` (exported as `Question`), and an answer its `ElicitResult`, read with `ElicitResultSchema`. An answer that doesn't parse is `{ action: 'decline' }`.
 - `McpCalls` reads a request id within its scope, as clients number their own requests. `end()` forgets the call; a cancel without an id reaches nothing.
 - `refuseJsonRpc(response, status, message)` answers in JSON-RPC's error envelope (`JSON_RPC_REFUSED`, id null) before an MCP server reads the request: a missing key, a GET or DELETE on a stateless door.
