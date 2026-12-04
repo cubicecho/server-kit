@@ -231,6 +231,54 @@ describe('errors', () => {
   it('reads the message of anything thrown', () => {
     expect(errorMessage(new Error('no'))).toBe('no');
     expect(errorMessage('no')).toBe('no');
+    expect(errorMessage(undefined)).toBe('undefined');
+  });
+
+  it('reads the chain of causes, outermost first', () => {
+    const refused = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' });
+    const failed = new DrizzleQueryError('select 1', undefined, refused);
+    expect(errorMessage(new Error('Database is not ready', { cause: failed }))).toBe(
+      'Database is not ready: Failed query: select 1: connect ECONNREFUSED 127.0.0.1:5432',
+    );
+  });
+
+  it('says a message once, and stops at a cycle', () => {
+    const inner = new Error('timed out');
+    const outer = new Error('timed out', { cause: inner });
+    inner.cause = outer;
+    expect(errorMessage(outer)).toBe('timed out');
+    expect(errorMessage(new Error('a', { cause: new Error('b', { cause: 'c' }) }))).toBe('a: b: c');
+  });
+
+  it('lets an AggregateError with no message speak for its errors', () => {
+    const v6 = Object.assign(new Error('connect ECONNREFUSED ::1:5432'), { code: 'ECONNREFUSED' });
+    const v4 = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' });
+    expect(errorMessage(new AggregateError([v6, v4, v4]))).toBe(
+      'connect ECONNREFUSED ::1:5432, connect ECONNREFUSED 127.0.0.1:5432',
+    );
+    expect(errorMessage(new AggregateError([v6], 'All attempts failed'))).toBe('All attempts failed');
+  });
+
+  it('gives the code, then the name, of an Error with no message', () => {
+    expect(errorMessage(Object.assign(new Error(''), { code: 'ECONNRESET' }))).toBe('ECONNRESET');
+    expect(errorMessage(new TypeError(''))).toBe('TypeError');
+    expect(errorMessage(new Error('Request failed', { cause: Object.assign(new Error(''), { code: 'EPIPE' }) }))).toBe(
+      'Request failed: EPIPE',
+    );
+  });
+
+  it('reads only messages, never the values a failed query carried', () => {
+    const driver = Object.assign(new Error('new row violates check constraint "sessions_token"'), {
+      detail: 'Failing row contains (hunter2).',
+      query: 'insert into "sessions" values ($1)',
+      parameters: ['hunter2'],
+    });
+    const failed = new DrizzleQueryError('insert into "sessions" values ($1)', undefined, driver);
+    const message = errorMessage(failed);
+    expect(message).toBe(
+      'Failed query: insert into "sessions" values ($1): new row violates check constraint "sessions_token"',
+    );
+    expect(message).not.toContain('hunter2');
   });
 });
 
