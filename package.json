@@ -86,6 +86,7 @@
   "peerDependencies": {
     "@better-auth/sso": ">=1.7.28 <1.8.0",
     "@cubicecho/better-auth-oidc-pairing": "^1.1.0",
+    "@cubicecho/discovery-core": "^1.4.0",
     "@cubicecho/graphql-mcp": "^4.0.0",
     "@cubicecho/graphql-mdns-discovery": "^1.2.0",
     "@cubicecho/mcp-discovery": "^1.0.0",
@@ -106,6 +107,9 @@
       "optional": true
     },
     "@cubicecho/better-auth-oidc-pairing": {
+      "optional": true
+    },
+    "@cubicecho/discovery-core": {
       "optional": true
     },
     "@cubicecho/graphql-mcp": {
@@ -144,6 +148,7 @@
     "@biomejs/biome": "^2.6.2",
     "@cubicecho/agent-docs": "^0.2.0",
     "@cubicecho/better-auth-oidc-pairing": "^1.1.0",
+    "@cubicecho/discovery-core": "^1.4.0",
     "@cubicecho/graphql-mcp": "^4.0.0",
     "@cubicecho/graphql-mdns-discovery": "^1.2.0",
     "@cubicecho/mcp-discovery": "^1.0.0",

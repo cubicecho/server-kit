@@ -1,5 +1,6 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { assertInstanceName } from '@cubicecho/discovery-core/mdns';
 import { graphqlDiscoveryMiddleware } from '@cubicecho/graphql-mdns-discovery';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,16 @@ describe('discoveryNames', () => {
     expect(names.instance).toBe('Shop on NAS Box');
     expect(names.serviceName('api')).toBe('io.github.cubicecho.shop.nas-box/api');
     expect(names.repository).toEqual({ url: 'https://github.com/cubicecho/shop', source: 'github' });
+  });
+
+  it('keeps the instance name to one DNS label, so mDNS can announce it', () => {
+    const host = 'a-rather-long-machine-name.with-a-subdomain.example.internal';
+    const { instance } = discoveryNames({ app: 'shop', title: 'Shop', host });
+    expect(instance).not.toContain('.');
+    expect(Buffer.byteLength(instance, 'utf8')).toBeLessThanOrEqual(63);
+    expect(instance).toMatch(/^Shop on a-rather-long-machine-name-with-a-subdomain-.*~[0-9a-f]{6}$/);
+    expect(() => assertInstanceName(instance)).not.toThrow();
+    expect(discoveryNames({ app: 'shop', title: 'Shop', host: 'nas.lan' }).instance).toBe('Shop on nas-lan');
   });
 
   it('takes another repository', () => {

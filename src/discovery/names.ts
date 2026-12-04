@@ -1,4 +1,5 @@
 import { hostname } from 'node:os';
+import { fitInstanceName } from '@cubicecho/discovery-core/mdns';
 import { hostSlug } from '@cubicecho/graphql-mdns-discovery';
 
 /** The reverse-DNS namespace every cubicecho service name starts with. */
@@ -45,7 +46,11 @@ export interface DiscoveryNames {
   host: string;
   /** The host, as a DNS label. */
   slug: string;
-  /** The mDNS instance name, such as `AI Router on nas`. A server that watches the network skips its own. */
+  /**
+   * The mDNS instance name, such as `AI Router on nas`: `<title> on <host>` through discovery-core's
+   * `fitInstanceName`, so it is one DNS label (a dot becomes `-`, and a name over 63 bytes is cut and ends in `~` and
+   * a hash). Both announcements go out under it, and a server that watches the network skips its own by it.
+   */
   instance: string;
   /** Where its source lives. */
   repository: SourceRepository;
@@ -72,7 +77,7 @@ export function discoveryNames(options: DiscoveryNamesOptions): DiscoveryNames {
     title,
     host,
     slug,
-    instance: `${title} on ${host}`,
+    instance: fitInstanceName(`${title} on ${host}`),
     repository: options.repository ?? { url: `${GITHUB}/${app}`, source: 'github' },
     serviceName: (endpoint) => `${NAMESPACE}.${app}.${slug}/${endpoint}`,
   };

@@ -13,7 +13,7 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 - `src/auth/`: the better-auth options and plugins servers share. Needs the optional peers `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing`
 - `src/columns/`: Drizzle columns that keep to the table conventions
 - `src/db/`: making a database ready at boot. Needs the optional peer `postgres`
-- `src/discovery/`: the names a server advertises under, its GraphQL services entry and its LAN announcements. Needs the optional peer `@cubicecho/graphql-mdns-discovery`, and `@cubicecho/mcp-discovery` only to announce an MCP door
+- `src/discovery/`: the names a server advertises under, its GraphQL services entry and its LAN announcements. Needs the optional peers `@cubicecho/graphql-mdns-discovery` and `@cubicecho/discovery-core` (the instance name), and `@cubicecho/mcp-discovery` only to announce an MCP door
 - `src/graphql/`: limits, coded errors, validation and logging for Yoga
 - `src/http/`: shutdown, health, the built app, the OIDC redirects, `HttpStatus` and OpenAI's error envelope
 - `src/lock/`: making one process the only one that uses a database. Needs no peer: the app makes the connection
