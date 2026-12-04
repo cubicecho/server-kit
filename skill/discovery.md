@@ -12,17 +12,17 @@ Three libraries do the work, and the kit only names things the way every cubicec
 
 | Package | Does |
 |---|---|
-| `@cubicecho/discovery-core` | Serving and fetching the GraphQL document, and the one mDNS responder a process shares. Never imported by a server |
+| `@cubicecho/discovery-core` (^1.4) | Serving and fetching the GraphQL document, the one mDNS responder a process shares, and `fitInstanceName`, which the kit's instance name goes through. Never imported by a server |
 | `@cubicecho/graphql-mdns-discovery` | The GraphQL services document and `_graphql._tcp` |
 | `@cubicecho/mcp-discovery` (^1) | `_mcp._tcp`, one per endpoint (TXT v2: path, TLS, required header names), and `discoverServer`. No documents |
 
 | Kit export | Entry | Builds |
 |---|---|---|
-| `discoveryNames({ app, title })` | `/discovery` | Every name the server advertises under: `AI Router on nas`, `io.github.cubicecho.ai-router.nas/<endpoint>`, the GitHub link |
+| `discoveryNames({ app, title })` | `/discovery` | Every name the server advertises under: `AI Router on nas` (one DNS label, through `fitInstanceName`), `io.github.cubicecho.ai-router.nas/<endpoint>`, the GitHub link |
 | `graphqlEndpoint(names, …)` | `/discovery` | The server's entry in its GraphQL services document |
 | `createLanAdvertiser(…)` | `/discovery` | One `sync()` and one `close()` for both announcements |
 
-**Install** `@cubicecho/graphql-mdns-discovery` for `/discovery`, `@cubicecho/mcp-discovery` too when the server announces an MCP door, and `bonjour-service` when it announces or looks. A server without an MCP door never loads mcp-discovery: the advertiser imports it only when given an `mcpPath`. `bonjour-service` is loaded on the first announcement.
+**Install** `@cubicecho/graphql-mdns-discovery` and `@cubicecho/discovery-core` (^1.4) for `/discovery`, `@cubicecho/mcp-discovery` too when the server announces an MCP door, and `bonjour-service` when it announces or looks. A server without an MCP door never loads mcp-discovery: the advertiser imports it only when given an `mcpPath`. `bonjour-service` is loaded on the first announcement.
 
 **One copy of discovery-core.** Both libraries depend on it. Its errors are `instanceof`-checked across the two, and its responder is one per copy: two copies are two responders, and stopping one sends a goodbye that takes the other's address records with it. `npm ls @cubicecho/discovery-core` shows one version, deduped.
 
@@ -46,7 +46,7 @@ export const graphqlApi = graphqlEndpoint(names, {
 - **`endpoint` is the API's stable name**, the last part of its service name. Never a path, a port or a version.
 - **What's public names no data.** The services document, the TXT records and the `server/discover` answer (its `instructions` too) reach anyone, so they say what kind of thing the server is, never which agents or tables are behind it. `auth` and `mcpRequiredHeaders` say which header; the value is never in any of them.
 - `graphqlEndpoint`'s `fields` adds what only this server has, per request: its subscriptions (`{ url: `${origin.replace(/^http/, 'ws')}/graphql`, protocol: 'graphql-ws' }`), or a `schemaUrl`. It wins over the rest.
-- A server with several MCP doors or a door per record (mcp-router) announces each itself with mcp-discovery's `createAdvertiser`, under its own instance name.
+- A server with several MCP doors or a door per record (mcp-router) announces them itself, with one mcp-discovery `createAdvertiser({ endpoints })` for all of them, each under its own instance name passed through `fitInstanceName`.
 
 ## Serving the services document
 
@@ -58,7 +58,7 @@ import { graphqlDiscoveryMiddleware } from '@cubicecho/graphql-mdns-discovery';
 app.use(graphqlDiscoveryMiddleware(() => [graphqlApi]));
 ```
 
-- **Served whether or not the server announces.** It is public and cost nothing, and a client that was given the address reads them without mDNS.
+- **Served whether or not the server announces.** It is public and costs nothing, and a client that was given the address reads it without mDNS.
 - It answers only its own path and passes everything else on.
 - The URLs in it come from the request's `Host`, so a client on the LAN is told LAN addresses. Behind a proxy that ends TLS, the origin reads as `http`: return paths instead (the library's serving.md).
 
@@ -94,7 +94,7 @@ stopOnSignals(server, {
 ```
 
 - **`_graphql._tcp` always, `_mcp._tcp` with an `mcpPath`,** under one instance name and port. `graphqlPath` is `/graphql` unless given.
-- **`mcpRequiredHeaders` names the headers a call needs**, such as `['Authorization']`, in `_mcp._tcp`'s TXT record. Names only, never values. Leave it out for a door anyone may call.
+- **`mcpRequiredHeaders` names the headers a call needs**, such as `['Authorization']`, in `_mcp._tcp`'s TXT record. Names only, never values. Leave it out for a door anyone may call. An invalid header name makes the MCP announcement fail, and that is only logged: check the log after the first `sync()`.
 - **One that fails is logged and the server carries on.** The name taken, multicast blocked: discovery is never a reason not to serve. The next `sync()` tries again.
 - **`options` is read when an announcement starts**, so a changed port takes effect on the next one.
 - Listen on the LAN (`0.0.0.0`), not only localhost, or what is announced can't be reached.

@@ -105,15 +105,41 @@ router.all('/', (_request, response) => refuseJsonRpc(response, HttpStatus.Metho
 - A question is the spec's `ElicitRequest['params']` (exported as `Question`), and an answer its `ElicitResult`, checked against the spec's schema. An answer that doesn't parse is `{ action: 'decline' }`.
 - `McpCalls` reads a request id within its scope, as clients number their own requests. `end()` forgets the call; a cancel without an id reaches nothing.
 - `refuseJsonRpc(response, status, message)` answers in JSON-RPC's error envelope (`JSON_RPC_REFUSED`, id null) before an MCP server reads the request: a missing key, a GET or DELETE on a stateless door.
-- `isDiscoverRequest(body)` is true for a single `server/discover` request. A key check lets it through, so a client can ask the door what it is before it holds a key; the answer is what the server declares (versions, capabilities, name, `instructions`), so keep anything private out of those:
+- `isDiscoverRequest(body)` is true for a single `server/discover` request. A key check lets it through, so a client can ask the door what it is before it holds a key; the answer is what the server declares (versions, capabilities, name, `instructions`), so keep anything private out of those.
+
+Only `createMcpHttpHandler` answers `server/discover`: the SDK installs its handler on the servers that handler builds, and a hand-built `McpServer` behind a `NodeStreamableHTTPServerTransport` refuses the 2026-07-28 version header with a 400. So a door with its own per-POST transport serves only 2025-era requests on it, and sends every other request to `createMcpHttpHandler` (with `legacy: 'reject'`, since it doesn't serve that era), behind the key check:
 
 ```ts
-router.post('/', (request, response) => {
-  const isAllowed = keyOf(request) !== undefined || isDiscoverRequest(request.body);
+import { isLegacyRequest, LegacyServing } from '@cubicecho/mcp-host';
+import { createMcpHttpHandler, createMcpServer, isDiscoverRequest, refuseJsonRpc } from '@cubicecho/server-kit/mcp';
+
+const modern = createMcpHttpHandler(
+  createMcpServer({ name: 'agents', version: version(), capabilities: { tools: {} }, register }),
+  { legacy: LegacyServing.Reject },
+);
+
+router.post('/', express.json({ limit: HTTP_DEFAULTS.bodyLimit }), async (request, response) => {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(request.headers)) {
+    if (typeof value === 'string') {
+      headers.set(name, value);
+    }
+  }
+  const asked = new Request(new URL(request.originalUrl, 'http://door'), { method: request.method, headers });
+  const isLegacy = await isLegacyRequest(asked, request.body);
+  const isAllowed = keyOf(request) !== undefined || (isLegacy === false && isDiscoverRequest(request.body));
   if (isAllowed === false) {
     refuseJsonRpc(response, HttpStatus.Unauthorized, 'Send a workspace key.');
     return;
   }
-  // …the door
+  if (isLegacy) {
+    // …the answers, then a fresh server and NodeStreamableHTTPServerTransport, as above.
+    return;
+  }
+  await modern(request, response);
 });
 ```
+
+- The check runs after `express.json()`, in the route: one in a `router.use` ahead of the body parser sees no body, so it never finds `server/discover`.
+- `isLegacyRequest` takes a web `Request` and the parsed body; a request it calls modern goes to `createMcpHttpHandler` even when it is malformed, since that handler owns those error answers.
+- The door's factory (`register`, or `serverFor(caller)`) runs for the key-less `server/discover` too, so it must not assume a caller. A factory that registers tools only for a caller declares `capabilities` itself, as above, or `server/discover` says the door has no tools.

@@ -57,7 +57,7 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 | `@cubicecho/mcp-host` (with `/mcp`; a hand-written door, `McpQuestions`, `McpCalls`) | ^1 |
 | `@cubicecho/mcp-discovery` (to announce an MCP door) | ^1 |
 | `@cubicecho/graphql-mdns-discovery` | ^1.2 |
-| `@cubicecho/discovery-core` (through both) | ^1.3, one copy |
+| `@cubicecho/discovery-core` (with `/discovery`, for the instance name; both discovery libraries use it too) | ^1.4, one copy |
 | `bonjour-service` (to announce or look) | ^1.4 |
 | `zod` | ^4.6.5 (with `/names`, a peer from it) |
 | `nodemailer` (an optional dependency) | ^10 |
