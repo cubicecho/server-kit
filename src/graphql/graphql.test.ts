@@ -10,6 +10,7 @@ import { z } from 'zod';
 import {
   assertWithinLimits,
   badInput,
+  codedError,
   ErrorCode,
   errorMessage,
   graphqlLogger,
@@ -17,7 +18,12 @@ import {
   parseOrThrow,
   parseWithinLimits,
   REQUEST_ID,
+  rateLimited,
   requireAuth,
+  unauthenticated,
+  unavailable,
+  upstreamFailed,
+  upstreamTimeout,
   useOperationLimits,
 } from './index.ts';
 
@@ -402,11 +408,98 @@ describe('errors', () => {
   });
 });
 
+describe('coded errors', () => {
+  it('builds each upstream failure with its code', () => {
+    expect(upstreamFailed('The registry answered 500.').extensions).toEqual({ code: ErrorCode.UpstreamFailed });
+    expect(upstreamTimeout('The server did not answer.').extensions).toEqual({ code: ErrorCode.UpstreamTimeout });
+    expect(unavailable('It is restarting.').extensions).toEqual({ code: ErrorCode.Unavailable });
+    expect(ErrorCode.Internal).toBe('INTERNAL_SERVER_ERROR');
+  });
+
+  it('puts diagnostics in extensions.detail, and leaves out an empty one', () => {
+    expect(upstreamFailed('It crashed.', 'stderr: out of memory').extensions).toEqual({
+      code: ErrorCode.UpstreamFailed,
+      detail: 'stderr: out of memory',
+    });
+    expect(badInput('No.', '').extensions).toEqual({ code: ErrorCode.BadUserInput });
+    expect(unauthenticated(undefined, 'expired').extensions).toEqual({
+      code: ErrorCode.Unauthenticated,
+      detail: 'expired',
+    });
+    expect(rateLimited('Slow down.', 30, 'per address').extensions).toEqual({
+      code: ErrorCode.TooManyRequests,
+      retryAfter: 30,
+      detail: 'per address',
+    });
+  });
+
+  it("builds an error with an app's own code and extensions, the code winning", () => {
+    const AppErrorCode = { ...ErrorCode, Paused: 'PAUSED' } as const;
+    const error = codedError(AppErrorCode.Paused, 'The workspace is paused.', {
+      reason: 'billing',
+      code: 'IGNORED',
+      detail: 'since Monday',
+    });
+    expect(error.message).toBe('The workspace is paused.');
+    expect(error.extensions).toEqual({ code: 'PAUSED', reason: 'billing', detail: 'since Monday' });
+    expect(codedError(ErrorCode.Conflict, 'Already paired.').extensions).toEqual({ code: ErrorCode.Conflict });
+  });
+});
+
 describe('parseOrThrow', () => {
-  it('takes a zod schema, and reports its first issue', () => {
-    const schema = z.object({ title: z.string().trim().min(1, 'Title cannot be empty.') });
-    const parsed: { title: string } = parseOrThrow(schema, { title: ' a ' });
-    expect(parsed).toEqual({ title: 'a' });
-    expect(() => parseOrThrow(schema, { title: '' })).toThrow('Title cannot be empty.');
+  const schema = z.object({
+    title: z.string().trim().min(1, 'Title cannot be empty.'),
+    transport: z.object({ url: z.url('Invalid URL') }),
+  });
+  const valid = { title: ' a ', transport: { url: 'https://example.com' } };
+
+  it('takes a zod schema and returns what it parses to', () => {
+    const parsed: { title: string } = parseOrThrow(schema, valid);
+    expect(parsed).toMatchObject({ title: 'a' });
+  });
+
+  it('names the field of the first issue, and lists every issue in extensions.detail', () => {
+    const refusal = (() => {
+      try {
+        parseOrThrow(schema, { title: '', transport: { url: 'nope' } });
+      } catch (error) {
+        return error;
+      }
+    })();
+    expect(refusal).toBeInstanceOf(GraphQLError);
+    expect(refusal).toMatchObject({
+      message: 'title: Title cannot be empty.',
+      extensions: {
+        code: ErrorCode.BadUserInput,
+        detail: 'title: Title cannot be empty.; transport.url: Invalid URL',
+      },
+    });
+  });
+
+  it('names what was parsed when given a label', () => {
+    expect(() => parseOrThrow(schema, { ...valid, transport: { url: 'nope' } }, 'Install')).toThrow(
+      'Install is invalid (transport.url: Invalid URL).',
+    );
+    expect(() => parseOrThrow(schema, { ...valid, title: '' }, 'Install')).toThrow(
+      'Install is invalid (title: Title cannot be empty).',
+    );
+  });
+
+  it('gives the message alone for an issue with the value itself', () => {
+    expect(() => parseOrThrow(z.string('Expected text'), 1)).toThrow(
+      expect.objectContaining({
+        message: 'Expected text',
+        extensions: { code: ErrorCode.BadUserInput, detail: 'Expected text' },
+      }),
+    );
+    expect(() => parseOrThrow(z.string('Expected text'), 1, 'Name')).toThrow('Name is invalid (Expected text).');
+  });
+
+  it('takes a parser that gives no path, and one that gives no issue', () => {
+    const fails = (issues: { message: string }[]) => ({
+      safeParse: () => ({ success: false as const, error: { issues } }),
+    });
+    expect(() => parseOrThrow(fails([{ message: 'Bad.' }]), 1)).toThrow('Bad.');
+    expect(() => parseOrThrow(fails([]), 1)).toThrow('That input is not valid.');
   });
 });
