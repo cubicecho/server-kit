@@ -42,11 +42,19 @@ const typenameEstimator: ComplexityEstimator = ({ field }) =>
   field.name === TypeNameMetaFieldDef.name ? 0 : undefined;
 
 /**
+ * What graphql-query-complexity throws once it has walked `maxQueryNodes` selections (10,000), before it has a price.
+ * Its class is the same as a variables error's, so only the message tells them apart.
+ */
+const NODE_LIMIT_MESSAGE = 'Query exceeds the maximum allowed number of nodes.';
+
+/**
  * Prices an operation with its own variables.
  *
  * @param operation - The operation.
  * @param defaultFieldCost - What a field costs when nothing prices it.
  * @returns The cost, or 0 when the variables do not fit, which execution reports.
+ * @throws QUERY_TOO_COMPLEX when it has too many selections to price. Fragments spread many times can make a short
+ * document select a great many fields, so one too big to price is refused, never let through unpriced.
  */
 function priceOf({ schema, document, operationName, variables = {} }: Operation, defaultFieldCost: number): number {
   try {
@@ -62,6 +70,9 @@ function priceOf({ schema, document, operationName, variables = {} }: Operation,
       ],
     });
   } catch (error) {
+    if (error instanceof GraphQLError && error.message === NODE_LIMIT_MESSAGE) {
+      throw tooComplex('This query selects too many fields to price. Ask for fewer, or spread fragments less often.');
+    }
     if (error instanceof GraphQLError) {
       return 0;
     }

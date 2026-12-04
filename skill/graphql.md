@@ -41,7 +41,7 @@ Clients branch on `extensions.code`, never on the message. Yoga masks every non-
 
 Yoga logs each error it masks, with its original cause, through its `logging` option. That line is the only record of what actually broke.
 
-- **Every Yoga passes `logging: graphqlLogger` and `requestId: REQUEST_ID`** (boot.md). The logger tags lines `[graphql]`, prints the masked error's path, cause and stack, and prints warnings and errors only, whatever `LOG_LEVEL` and `DEBUG` say. A failed query is logged without its parameters or Postgres's `detail`, which carry what people typed.
+- **Every Yoga passes `logging: graphqlLogger` and `requestId: REQUEST_ID`** (boot.md). The logger tags lines `[graphql]`, prints the masked error's path, cause and stack, and prints warnings and errors only, whatever `LOG_LEVEL` and `DEBUG` say. A failed query is logged without its parameters or Postgres's `detail`, which carry what people typed, however it was wrapped: in a `cause`, in a `GraphQLError`'s `originalError`, or in a wrapper's message that repeats it.
 - **Never `logging: false`.** It silences masked errors too, and a production failure leaves no trace.
 - **Never log operation variables or resolver arguments**, in a plugin, a resolver or a hook. Sign-in variables carry tokens, and other inputs carry whatever users typed. Log ids and counts.
 - Coded errors aren't logged: they are expected outcomes, and a flood of `NOT_FOUND` lines would bury real failures.
@@ -113,7 +113,7 @@ Updates and deletes put `userId` in the `WHERE` too, so "someone else's id" and 
 A generated schema is a query language over every table, unbounded by default. `todos(limit: 1000000)` pulls a table, and `projects { todos { project { todos { ... } } } }` multiplies it. Every server has all three bounds, and every number is a member of `OPERATION_LIMIT_DEFAULTS`:
 
 1. **Page size**, in buildSchema: `limits: { defaultLimit: defaultPageSize, maxLimit: maxPageSize }` (50 and 500). A larger `limit` is refused with `DRIZZLE_LIMIT_EXCEEDED`. Per table with `limits.tables`; to-many relations their own smaller page with `limits.relations`, so `projects { todos }` is priced at a relation's page per project. Leave `clampToMax` off: a silently short page looks like the end of the data.
-2. **Cost**: `complexity: true` in buildSchema (on by default, and stated so nobody turns it off) puts each field's cost on `extensions.complexity`. A list costs its page size times one row. `useOperationLimits` prices each operation with its own variables and refuses it over `maxCost` (10,000).
+2. **Cost**: `complexity: true` in buildSchema (on by default, and stated so nobody turns it off) puts each field's cost on `extensions.complexity`. A list costs its page size times one row. `useOperationLimits` prices each operation with its own variables and refuses it over `maxCost` (10,000). One with more selections than the pricer walks (10,000, which fragments spread many times reach in a short document) is refused too, never let through unpriced.
 3. **Depth and aliases**: graphql-armor's `maxDepth` (8) and `maxAliases` (15), so an absurd document is refused before it is priced.
 
 ```ts
