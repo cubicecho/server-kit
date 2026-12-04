@@ -17,6 +17,8 @@ const yoga = createYoga({
 
 - `useOperationLimits({ maxCost: 15_000 })` replaces a bound of `OPERATION_LIMIT_DEFAULTS`. It holds subscriptions to them too.
 - `useIntrospectionGate({ allow })` refuses `__schema` and `__type` to every request `allow(request, serverContext)` does not let in, and takes graphql-js's "Did you mean" hints off their errors (`suggestions: true` keeps them). `allow` may be async and is asked only for a document that could introspect. Without it, nobody introspects. Add it in production only. `__typename` is everyone's.
+- `useOperationLimits` refuses a document of more than `maxTokens` (1000) tokens before it is parsed, since validation grows with the square of its length, and the other bounds once it is validated. Every refusal is `QUERY_TOO_COMPLEX` and a 400, whatever the client accepts.
+- `parseWithinLimits(source, overrides?, options?)` is graphql-js's `parse` with the token limit first, for a door that doesn't go through Yoga.
 - `assertWithinLimits({ schema, document, operationName?, variables? }, overrides?)` is the check the plugin runs, for a door that doesn't go through Yoga, or a test that prices one operation. It throws `QUERY_TOO_COMPLEX`. `Operation` is its argument's type.
 - Give `buildSchema` the same page sizes: `limits: { defaultLimit: OPERATION_LIMIT_DEFAULTS.defaultPageSize, maxLimit: OPERATION_LIMIT_DEFAULTS.maxPageSize }`.
 - `badInput`, `notFound`, `forbidden`, `conflict`, `unauthenticated` and `rateLimited` build the errors a client reads, by `ErrorCode`. Anything else thrown is masked and logged.

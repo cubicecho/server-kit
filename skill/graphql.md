@@ -5,7 +5,7 @@ How a server uses `/graphql`: the coded errors a client reads, the logger for th
 **Contents:** [The contract](#the-contract) · [The helpers](#the-helpers) ·
 [Masked errors are logged, variables never are](#masked-errors-are-logged-variables-never-are) ·
 [Validation with zod 4](#validation-with-zod-4) · [Ownership in hand-written code](#ownership-in-hand-written-code) ·
-[Mapping library errors](#mapping-library-errors) · [Limits: page size, cost and depth](#limits-page-size-cost-and-depth) ·
+[Mapping library errors](#mapping-library-errors) · [Limits: page size, cost, depth and length](#limits-page-size-cost-depth-and-length) ·
 [Introspection](#introspection) · [Testing errors and limits](#testing-errors-and-limits)
 
 ## The contract
@@ -108,19 +108,20 @@ Updates and deletes put `userId` in the `WHERE` too, so "someone else's id" and 
 - A Postgres unique violation (SQLSTATE `23505`, held in a constant such as `PG_UNIQUE_VIOLATION`) becomes `badInput('That name is already taken.')` where the constraint is user-facing. Named constraints (`uq_...`) let the mapping check which one.
 - drizzle-graphql's `onError` hook can do this mapping centrally for generated mutations.
 
-## Limits: page size, cost and depth
+## Limits: page size, cost, depth and length
 
-A generated schema is a query language over every table, unbounded by default. `todos(limit: 1000000)` pulls a table, and `projects { todos { project { todos { ... } } } }` multiplies it. Every server has all three bounds, and every number is a member of `OPERATION_LIMIT_DEFAULTS`:
+A generated schema is a query language over every table, unbounded by default. `todos(limit: 1000000)` pulls a table, and `projects { todos { project { todos { ... } } } }` multiplies it. Every server has all four bounds, and every number is a member of `OPERATION_LIMIT_DEFAULTS`:
 
 1. **Page size**, in buildSchema: `limits: { defaultLimit: defaultPageSize, maxLimit: maxPageSize }` (50 and 500). A larger `limit` is refused with `DRIZZLE_LIMIT_EXCEEDED`. Per table with `limits.tables`; to-many relations their own smaller page with `limits.relations`, so `projects { todos }` is priced at a relation's page per project. Leave `clampToMax` off: a silently short page looks like the end of the data.
 2. **Cost**: `complexity: true` in buildSchema (on by default, and stated so nobody turns it off) puts each field's cost on `extensions.complexity`. A list costs its page size times one row. `useOperationLimits` prices each operation with its own variables and refuses it over `maxCost` (10,000). One with more selections than the pricer walks (10,000, which fragments spread many times reach in a short document) is refused too, never let through unpriced.
 3. **Depth and aliases**: graphql-armor's `maxDepth` (8) and `maxAliases` (15), so an absurd document is refused before it is priced.
+4. **Length**: `maxTokens` (1000), counted before the document is parsed, since graphql-js's validation (the overlapping-fields check above all) grows with the square of its length. The largest real operation across the servers is about 220 tokens, and GraphiQL's introspection query under 200. A door that parses without Yoga calls `parseWithinLimits` in place of `parse`.
 
 ```ts
 createYoga({ /* … */ plugins: [useOperationLimits()] });
 ```
 
-- `useOperationLimits` holds queries, mutations and subscriptions to all three before any resolver runs, prices `__typename` at nothing (Apollo adds one everywhere), and answers a 400. Introspection is exempt from depth, so GraphiQL and codegen work.
+- `useOperationLimits` holds queries, mutations and subscriptions to all four before any resolver runs, prices `__typename` at nothing (Apollo adds one everywhere), and answers a 400. Introspection is exempt from depth, so GraphiQL and codegen work.
 - **Start with the kit's numbers.** Raise one only for a real screen that needs it, as an override (`useOperationLimits({ maxCost: 15_000 })`) whose value is a member of the server's own group in defaults.ts, and name the screen in the commit message. A page-size override goes to buildSchema's `limits` too.
 - **A hand-written list field** caps its own `limit` (`Math.min(args.limit ?? defaultPageSize, maxPageSize)`) and carries a cost hint: `extensions: { complexity: ({ args, childComplexity }) => (args.limit ?? OPERATION_LIMIT_DEFAULTS.defaultPageSize) * childComplexity }`. Without one it is priced at `defaultFieldCost`.
 - `/mcp` doesn't go through Yoga, so the plugin never sees it; mcp.md says what bounds that door.

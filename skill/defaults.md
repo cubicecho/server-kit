@@ -14,7 +14,7 @@ Every limit, timeout, size and lifetime a server uses is a member of a read-only
 | `AUTH_DEFAULTS` | session and link lifetimes | `authPreset`, `signInPlugins` | kit, `/auth` |
 | `SETUP_DEFAULTS` | how long an open setup lasts, the shortest setup code | `createSetupGate`, `setupProblem` | kit, `/auth` |
 | `RATE_LIMIT_DEFAULTS` | the sign-in throttle | `createRateLimiter` | kit, `/auth` |
-| `OPERATION_LIMIT_DEFAULTS` | page sizes, depth, aliases, cost | build-schema.ts, `useOperationLimits` | kit, `/graphql` |
+| `OPERATION_LIMIT_DEFAULTS` | page sizes, tokens, depth, aliases, cost | build-schema.ts, `useOperationLimits` | kit, `/graphql` |
 | `MCP_DEFAULTS` | selection depth, tool schema budgets | `toolOptions`, `checkMcpBudget` | kit, `/mcp` |
 | `NAME_DEFAULTS` | how long a name may be | `nameSchema` | kit, `/names` |
 | `SERVER_DEFAULTS` | the port, which proxy hops are trusted | config.ts | server |

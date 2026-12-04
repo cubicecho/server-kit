@@ -5,6 +5,11 @@ import {
   type ExecutionArgs,
   GraphQLError,
   type GraphQLSchema,
+  Lexer,
+  type ParseOptions,
+  parse,
+  Source,
+  TokenKind,
   TypeNameMetaFieldDef,
   validate,
 } from 'graphql';
@@ -81,6 +86,50 @@ function priceOf({ schema, document, operationName, variables = {} }: Operation,
 }
 
 /**
+ * Refuses a document with more than `maxTokens` tokens. It reads no further than one past the limit, so a long
+ * document costs no more than a short one. A malformed one is left for the parse to report.
+ *
+ * @param source - The document.
+ * @param maxTokens - The most tokens it may have.
+ * @throws QUERY_TOO_COMPLEX when it has more.
+ */
+function assertFewTokens(source: string | Source, maxTokens: number): void {
+  const lexer = new Lexer(typeof source === 'string' ? new Source(source) : source);
+  try {
+    for (let count = 0; lexer.advance().kind !== TokenKind.EOF; count++) {
+      if (count === maxTokens) {
+        throw tooComplex(`A query may have at most ${maxTokens} tokens.`);
+      }
+    }
+  } catch (error) {
+    const isSyntaxError = error instanceof GraphQLError && error.extensions.code === undefined;
+    if (isSyntaxError === false) {
+      throw error;
+    }
+  }
+}
+
+/**
+ * Parses a document, refusing it first when it has more than `maxTokens` tokens: validation's cost grows with the
+ * square of a document's length, and the parse is unbounded. For a door that doesn't go through Yoga.
+ *
+ * @param source - The document.
+ * @param [overrides] - Bounds that replace the defaults. Only `maxTokens` is read.
+ * @param [options] - graphql-js's parse options.
+ * @returns The parsed document.
+ * @throws QUERY_TOO_COMPLEX when it has more than `maxTokens` tokens. A malformed one throws graphql-js's syntax error,
+ * as `parse` does.
+ */
+export function parseWithinLimits(
+  source: string | Source,
+  overrides: Partial<OperationLimitSettings> = {},
+  options?: ParseOptions,
+): DocumentNode {
+  assertFewTokens(source, withDefaults(OPERATION_LIMIT_DEFAULTS, overrides).maxTokens);
+  return parse(source, options);
+}
+
+/**
  * Holds an operation to the limits.
  *
  * @param operation - The validated operation.
@@ -113,7 +162,8 @@ export function assertWithinLimits(operation: Operation, overrides: Partial<Oper
 }
 
 /**
- * The Yoga plugin that holds every operation, subscriptions included, to the limits before it runs.
+ * The Yoga plugin that holds every operation, subscriptions included, to the limits before it runs. The token limit
+ * is held before the document is parsed, and the others once it has been validated.
  *
  * @param [overrides] - Bounds that replace the defaults.
  * @returns The plugin, for `createYoga({ plugins })`.
@@ -129,5 +179,15 @@ export function useOperationLimits(overrides: Partial<OperationLimitSettings> = 
       },
       overrides,
     );
-  return { onExecute: check, onSubscribe: check };
+  const { maxTokens } = withDefaults(OPERATION_LIMIT_DEFAULTS, overrides);
+  return {
+    // Before the parse, not in it: Yoga answers an error thrown while parsing with 200 to an `application/json` client.
+    onParams: ({ params }) => {
+      if (typeof params.query === 'string') {
+        assertFewTokens(params.query, maxTokens);
+      }
+    },
+    onExecute: check,
+    onSubscribe: check,
+  };
 }

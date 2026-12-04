@@ -6,6 +6,8 @@ export interface OperationLimitSettings {
   defaultPageSize: number;
   /** The largest `limit` a request may ask for. */
   maxPageSize: number;
+  /** Tokens per document, counted while it is parsed: graphql-js's validation grows with the square of its length. */
+  maxTokens: number;
   /** Deepest selection accepted. */
   maxDepth: number;
   /** Aliases per operation. */
@@ -20,6 +22,7 @@ export interface OperationLimitSettings {
 export const OPERATION_LIMIT_DEFAULTS: Readonly<OperationLimitSettings> = Object.freeze({
   defaultPageSize: 50,
   maxPageSize: 500,
+  maxTokens: 1000,
   maxDepth: 8,
   maxAliases: 15,
   maxCost: 10_000,

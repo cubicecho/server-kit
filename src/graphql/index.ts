@@ -13,6 +13,6 @@ export {
 } from './errors.ts';
 export { type IntrospectionGateOptions, useIntrospectionGate } from './introspection.ts';
 export { graphqlLogger, REQUEST_ID } from './logger.ts';
-export { assertWithinLimits, type Operation, useOperationLimits } from './operation-limits.ts';
+export { assertWithinLimits, type Operation, parseWithinLimits, useOperationLimits } from './operation-limits.ts';
 export { refuseField } from './permissions.ts';
 export { type Parser, parseOrThrow } from './validation.ts';

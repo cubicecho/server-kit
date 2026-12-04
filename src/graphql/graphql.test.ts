@@ -15,12 +15,13 @@ import {
   graphqlLogger,
   OPERATION_LIMIT_DEFAULTS,
   parseOrThrow,
+  parseWithinLimits,
   REQUEST_ID,
   requireAuth,
   useOperationLimits,
 } from './index.ts';
 
-const { maxAliases, maxDepth, maxCost } = OPERATION_LIMIT_DEFAULTS;
+const { maxAliases, maxDepth, maxCost, maxTokens } = OPERATION_LIMIT_DEFAULTS;
 const ran = vi.fn();
 
 /** A table whose check refuses a long token, so a real insert fails with the row in the driver's `detail`. */
@@ -207,11 +208,35 @@ describe('useOperationLimits, over HTTP on Yoga 6', () => {
     ['too costly', `{ node { id } list(limit: ${maxCost}) { id list(limit: 2) { id } } }`],
     // Every field is free, so only the count of selections can refuse it: past the 10,000 the pricer will walk.
     ['too big to price', `{ node { ${'...F '.repeat(100)}} } fragment F on Node { ${'__typename '.repeat(101)}}`],
+    // `{`, `node`, `{`, the ids and two `}`: past the limit while it is read, before validation sees it.
+    ['too long', `{ node { ${'id '.repeat(maxTokens - 3)}} }`],
   ])('refuses one that is %s as a 400, and runs nothing', async (_name, query) => {
     const { status, text } = await send(query);
     expect(status).toBe(400);
     expect(JSON.parse(text).errors[0].extensions.code).toBe(ErrorCode.QueryTooComplex);
     expect(ran).not.toHaveBeenCalled();
+  });
+
+  it('reads a document of maxTokens tokens, and refuses one more as a 400 whatever the client accepts', async () => {
+    // `{`, the fields and `}`. `__typename` is free, so only the token limit could refuse it.
+    const ofLength = (tokens: number) => `{ ${'__typename '.repeat(tokens - 2)}}`;
+    expect((await send(ofLength(maxTokens))).status).toBe(200);
+    for (const accept of ['application/json', 'application/graphql-response+json']) {
+      const { status, text } = await send(ofLength(maxTokens + 1), { accept });
+      expect(status).toBe(400);
+      expect(JSON.parse(text).errors[0]).toMatchObject({
+        message: `A query may have at most ${maxTokens} tokens.`,
+        extensions: { code: ErrorCode.QueryTooComplex },
+      });
+    }
+  });
+
+  it('parses within the limits outside Yoga', () => {
+    expect(parseWithinLimits('{ a b }', { maxTokens: 4 }).definitions).toHaveLength(1);
+    expect(() => parseWithinLimits('{ a b c }', { maxTokens: 4 })).toThrow(
+      expect.objectContaining({ extensions: expect.objectContaining({ code: ErrorCode.QueryTooComplex }) }),
+    );
+    expect(() => parseWithinLimits('{ a', { maxTokens: 4 })).toThrow(/Syntax Error/);
   });
 
   it('refuses a subscription that is too deep, and starts nothing', async () => {
