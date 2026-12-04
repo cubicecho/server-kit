@@ -93,7 +93,7 @@ export function createMcpHandler(schema: GraphQLSchema, contextFor: ContextFacto
 The door serves MCP 2026-07-28 clients and 2025-era ones on one URL, through `@cubicecho/mcp-host` underneath graphql-mcp. The server writes nothing for it.
 
 - **Never write a protocol date.** The card's `supportedProtocolVersions` come from mcp-host through `mcpEndpoint`; a test that needs one names `MODERN_PROTOCOL_VERSION` or `SUPPORTED_PROTOCOL_VERSIONS` from `/mcp`.
-- **Tests connect on both eras**: `for (const era of BOTH_ERAS)` with `connectInProcess(handler, era)` from `@cubicecho/mcp-host/testing`, or a v2 `Client` with `versionNegotiation: { mode: 'auto' }` and `{ mode: 'legacy' }` over a real port where `req.ip` matters. `checkMcpBudget` takes either client's `listTools()`.
+- **Tests connect on both eras**: `for (const [era, connect] of BOTH_ERAS)` from `@cubicecho/mcp-host/testing`, then `connect(handler, { headers })`, or a v2 `Client` with `versionNegotiation: { mode: 'auto' }` and `{ mode: 'legacy' }` over a real port where `req.ip` matters. `checkMcpBudget` takes either client's `listTools()`.
 - **Behaviour outside the core spec is an extension**, graphql-mcp's `extensions` option: an `McpExtension` (`/mcp` re-exports the type) with a reverse-DNS id such as `com.cubicecho/audit`. How to write one is the `cubicecho-mcp` skill.
 - **No `@modelcontextprotocol/*` in a server's package.json** unless it keeps its own per-POST transport (below). Types come from `@cubicecho/mcp-host`.
 
