@@ -77,7 +77,7 @@ export const todoInput = z.object({ title: titleSchema, notes: notesSchema }).pa
 - **Hand-written resolvers:** `const title = parseOrThrow(titleSchema, args.title);`, first thing.
 - **Generated writes:** in the table's `onWrite.before`, over `writtenRows(args)` (the `cubicecho-backend` skill's schema.md).
 
-**A name others type** (a workspace's slug, a provider's, a server's or an agent's) is `nameSchema(z.string(), 'Slug')` from `/names`, never a regex of the server's own. It is the caller's zod schema, so it refines and nests as above.
+**A name others type** (a workspace's slug, a provider's, a server's or an agent's) is `nameSchema('Slug')` from `/names`, never a regex of the server's own. It is a `ZodString`, so it refines and nests as above.
 
 Messages are full sentences a user could read, and name the right tool in a refusal (`'Use setDoneLane to choose which lane marks a todo done.'`). Every string column gets a `.max()` from its table's group; the body cap bounds a request, not a column. `.min(1)` is not a setting: no other number would be right.
 

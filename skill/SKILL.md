@@ -36,7 +36,7 @@ A new server needs the `cubicecho-backend` skill's archetype file, then boot, da
 
 ## Versions
 
-One set for every server. The kit has the singletons as peers, so npm refuses a server outside these ranges. What only one entry needs is an optional peer that the server installs itself: `postgres` for `/db`; `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing` for `/auth`; `@cubicecho/graphql-mcp` and `@cubicecho/mcp-discovery` for `/mcp`, and `@modelcontextprotocol/sdk` for its stateless-door helpers; `@cubicecho/graphql-mdns-discovery` for `/discovery`; `bonjour-service` to announce.
+One set for every server. The kit has the singletons as peers, so npm refuses a server outside these ranges. What only one entry needs is an optional peer that the server installs itself: `postgres` for `/db`; `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing` for `/auth`; `@cubicecho/graphql-mcp` and `@cubicecho/mcp-discovery` for `/mcp`, and `@modelcontextprotocol/sdk` for its stateless-door helpers; `zod` for `/names`; `@cubicecho/graphql-mdns-discovery` for `/discovery`; `bonjour-service` to announce.
 
 | Package | Version |
 |---|---|
@@ -59,7 +59,7 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 | `@cubicecho/graphql-mdns-discovery` | ^1.2 |
 | `@cubicecho/discovery-core` (through both) | ^1.1, one copy |
 | `bonjour-service` (to announce or look) | ^1.4 |
-| `zod` | 4 |
+| `zod` | ^4.6.5 (with `/names`, a peer from it) |
 | `nodemailer` (an optional dependency) | ^10 |
 | `vitest` | 5 |
 | `typescript` | 7 |

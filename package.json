@@ -98,7 +98,8 @@
     "graphql": "^16.0.0",
     "graphql-yoga": "^6.0.0",
     "postgres": "^3.4.0 || ^4.0.0",
-    "vitest": "^5.0.0"
+    "vitest": "^5.0.0",
+    "zod": "^4.6.5"
   },
   "peerDependenciesMeta": {
     "@better-auth/sso": {
@@ -132,6 +133,9 @@
       "optional": true
     },
     "vitest": {
+      "optional": true
+    },
+    "zod": {
       "optional": true
     }
   },
