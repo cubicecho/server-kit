@@ -1,3 +1,17 @@
+# [0.17.0](https://github.com/cubicecho/server-kit/compare/v0.16.0...v0.17.0) (2026-12-04)
+
+
+### Bug Fixes
+
+* **graphql:** keep a failed query's values out of the log however it is wrapped ([29d2470](https://github.com/cubicecho/server-kit/commit/29d2470ac04b46a620acc54cb85d87b2254a5bd1)), closes [#15](https://github.com/cubicecho/server-kit/issues/15)
+* **graphql:** log a driver's Postgres error without its detail or parameters ([44c467a](https://github.com/cubicecho/server-kit/commit/44c467ab688c11bbfe59d95cb6d7cc596d565a0b))
+* **graphql:** refuse an operation too big to price ([7a2e590](https://github.com/cubicecho/server-kit/commit/7a2e590aac430b51cdfee71e4f713dec93d4cda4))
+
+
+### Features
+
+* **graphql:** refuse a document over maxTokens before it is parsed ([6e4711f](https://github.com/cubicecho/server-kit/commit/6e4711f96c99110df429001b72d99a6dd00acfc6)), closes [#36](https://github.com/cubicecho/server-kit/issues/36)
+
 # [0.16.0](https://github.com/cubicecho/server-kit/compare/v0.15.0...v0.16.0) (2026-12-04)
 
 
