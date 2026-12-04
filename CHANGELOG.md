@@ -1,3 +1,21 @@
+# [0.19.0](https://github.com/cubicecho/server-kit/compare/v0.18.0...v0.19.0) (2026-12-04)
+
+
+### Features
+
+* **mcp:** build on @cubicecho/mcp-host and graphql-mcp 4, drop the MCP SDK peer ([1223a7f](https://github.com/cubicecho/server-kit/commit/1223a7f57c326b89709e2fd412204ff0caaed05d))
+
+
+### BREAKING CHANGES
+
+* **mcp:** the optional peer @modelcontextprotocol/sdk is gone. /mcp
+now needs @cubicecho/graphql-mcp ^4 and @cubicecho/mcp-host ^1 (both
+optional peers). A door on its own per-POST transport moves to SDK v2
+(@modelcontextprotocol/node's NodeStreamableHTTPServerTransport,
+ctx.mcpReq.id/signal instead of extra.requestId/signal).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 # [0.18.0](https://github.com/cubicecho/server-kit/compare/v0.17.0...v0.18.0) (2026-12-04)
 
 

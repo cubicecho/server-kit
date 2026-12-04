@@ -1,6 +1,6 @@
 {
   "name": "@cubicecho/server-kit",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "The server code every cubicecho GraphQL backend shares: database boot, id columns and the checks that keep a schema to the standard.",
   "license": "MIT",
   "author": "Benjamin Van Treese",
