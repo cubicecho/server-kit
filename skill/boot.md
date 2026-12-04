@@ -268,6 +268,7 @@ const releaseLock = await holdPostgresLock(session, {
 - `createStaticHandler` serves the built app: `/assets/` and `/_expo/` files are kept for a year (`HTTP_DEFAULTS.immutableCacheSeconds`, overridden as its second argument), and one that is gone is a 404. Any other path that is not a file is `index.html`.
 - **It answers every path**, so `/healthz`, `/mcp` and `mountAuthRedirects` are mounted before it.
 - **A status sent by hand is an `HttpStatus` member.** One the kit lacks is added to the kit, never to the server (defaults.md).
+- **A door that speaks OpenAI's API answers its own failures in OpenAI's envelope**: `res.status(failure.status).json(openAiErrorBody(failure, message, param))`. The failures every such door has are `ModelFailure`; a server spreads them into its own object beside the ones only it has (a run cancelled, a worker offline), each an `OpenAiFailure`. The kit's page is `_agents/docs/06-http.md`.
 
 ## In a service
 
