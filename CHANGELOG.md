@@ -1,3 +1,14 @@
+# [0.15.0](https://github.com/cubicecho/server-kit/compare/v0.14.2...v0.15.0) (2026-12-04)
+
+
+### Features
+
+* complete HttpStatus and add the shared name rule ([8c66f69](https://github.com/cubicecho/server-kit/commit/8c66f69e7ded851b57e699eadd83c6d996e05dd5)), closes [#41](https://github.com/cubicecho/server-kit/issues/41)
+* **http:** share OpenAI's error envelope ([8e8b2c1](https://github.com/cubicecho/server-kit/commit/8e8b2c1d7f329327f3a2f1e6ee0604a01d239867)), closes [#42](https://github.com/cubicecho/server-kit/issues/42)
+* **mcp:** broker questions and cancels on a stateless door ([d362fce](https://github.com/cubicecho/server-kit/commit/d362fcedee8dacda636e4de84cc1e02b28777390)), closes [#40](https://github.com/cubicecho/server-kit/issues/40)
+* **mcp:** read questions with the MCP SDK ([5aff2eb](https://github.com/cubicecho/server-kit/commit/5aff2ebafe777eff098d1c955c89cfb1c43ad1ca))
+* **names:** build the name schema with zod ([b588796](https://github.com/cubicecho/server-kit/commit/b58879685b64109a717c6f9ddc67c69cca3dc165))
+
 ## [0.14.2](https://github.com/cubicecho/server-kit/compare/v0.14.1...v0.14.2) (2026-12-02)
 
 
