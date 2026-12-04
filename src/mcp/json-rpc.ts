@@ -22,6 +22,21 @@ export function refuseJsonRpc(response: Response, status: HttpStatus, message: s
   response.status(status).json({ jsonrpc: '2.0', error: { code: JSON_RPC_REFUSED, message }, id: null });
 }
 
+/** The 2026-07-28 request that asks a server what it is: its protocol versions, capabilities and name. */
+const DISCOVER_METHOD = 'server/discover';
+
+/**
+ * Whether a request's body asks only for `server/discover`, which a door answers without a key: mDNS sends clients to
+ * the door to ask it, before they hold one. Let it past the key check; the server answers it from what it declares.
+ *
+ * @param body - The parsed body.
+ * @returns true for a single JSON-RPC request to `server/discover`, and never for a batch.
+ */
+export function isDiscoverRequest(body: unknown): boolean {
+  const isObject = typeof body === 'object' && body !== null && Array.isArray(body) === false;
+  return isObject && 'method' in body && body.method === DISCOVER_METHOD;
+}
+
 /**
  * Whether a request's body is a client's JSON-RPC response, which is how it answers a server's question.
  *

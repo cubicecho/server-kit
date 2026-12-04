@@ -1,11 +1,13 @@
 import type { Server } from 'node:http';
 import { createHttpHandler } from '@cubicecho/graphql-mcp';
-import { ProtocolEra } from '@cubicecho/mcp-host';
+import { DiscoveryMethod, discoverServer } from '@cubicecho/mcp-discovery';
+import { createMcpHttpHandler, createMcpServer, MODERN_PROTOCOL_VERSION, ProtocolEra } from '@cubicecho/mcp-host';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import express from 'express';
 import { buildSchema, GraphQLObjectType } from 'graphql';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { contextFromRequest, toolOptions } from './index.ts';
+import { HttpStatus } from '../http/status.ts';
+import { contextFromRequest, isDiscoverRequest, refuseJsonRpc, toolOptions } from './index.ts';
 
 /** The inputs drizzle-graphql generates for two related tables. */
 const schema = buildSchema(`
@@ -160,5 +162,84 @@ describe('contextFromRequest', () => {
 describe('toolOptions', () => {
   it('takes another depth', () => {
     expect(toolOptions({ selectionDepth: 2 }).selectionDepth).toBe(2);
+  });
+});
+
+/**
+ * Serves an app on a free local port.
+ *
+ * @param app - The app.
+ * @returns The server and its `/mcp` URL.
+ */
+async function listen(app: express.Express): Promise<{ server: Server; url: string }> {
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((done) => server.once('listening', done));
+  const address = server.address();
+  const port = typeof address === 'object' && address !== null ? address.port : 0;
+  return { server, url: `http://127.0.0.1:${port}/mcp` };
+}
+
+describe('server/discover, without a key', () => {
+  it('is answered by a generated door whose context refuses a caller without one', async () => {
+    const keyed = async (headers: Headers) => {
+      const key = headers.get('x-api-key');
+      if (key === null) {
+        throw new Error('no key');
+      }
+      return { key, ip: undefined };
+    };
+    const app = express();
+    app.all(
+      '/mcp',
+      express.json(),
+      createHttpHandler({
+        ...toolOptions(),
+        schema: served(),
+        name: 'shop',
+        contextFromRequest: contextFromRequest(keyed),
+      }),
+    );
+    const { server, url } = await listen(app);
+    try {
+      const found = await discoverServer(url);
+      expect(found.method).toBe(DiscoveryMethod.Discover);
+      expect(found.protocolVersions).toContain(MODERN_PROTOCOL_VERSION);
+      expect(found.serverInfo.name).toBe('shop');
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+
+  it('passes a key check that lets it through with isDiscoverRequest, and nothing else does', async () => {
+    const door = createMcpHttpHandler(createMcpServer({ name: 'agents', version: '1', register: () => undefined }));
+    const app = express();
+    app.all('/mcp', express.json(), (request, response) => {
+      const isAllowed = request.get('x-api-key') === 'k' || isDiscoverRequest(request.body);
+      if (isAllowed) {
+        door(request, response);
+        return;
+      }
+      refuseJsonRpc(response, HttpStatus.Unauthorized, 'Send x-api-key.');
+    });
+    const { server, url } = await listen(app);
+    try {
+      expect((await discoverServer(url)).serverInfo.name).toBe('agents');
+      const client = new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode: 'legacy' } });
+      await expect(client.connect(new StreamableHTTPClientTransport(new URL(url)))).rejects.toThrow();
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+});
+
+describe('isDiscoverRequest', () => {
+  it('takes one server/discover request, and never another method, a batch or a response', () => {
+    expect(isDiscoverRequest({ jsonrpc: '2.0', id: 1, method: 'server/discover' })).toBe(true);
+    expect(isDiscoverRequest({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).toBe(false);
+    expect(isDiscoverRequest([{ jsonrpc: '2.0', id: 1, method: 'server/discover' }])).toBe(false);
+    expect(isDiscoverRequest({ jsonrpc: '2.0', id: 1, result: {} })).toBe(false);
+    expect(isDiscoverRequest(undefined)).toBe(false);
   });
 });

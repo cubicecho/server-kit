@@ -8,8 +8,8 @@ export {
   SUPPORTED_PROTOCOL_VERSIONS,
 } from '@cubicecho/mcp-host';
 export { MCP_DEFAULTS, type McpSettings } from './defaults.ts';
-export { type McpEndpointOptions, mcpEndpoint } from './discovery.ts';
 export {
+  isDiscoverRequest,
   isJsonRpcResponse,
   JSON_RPC_REFUSED,
   McpCalls,

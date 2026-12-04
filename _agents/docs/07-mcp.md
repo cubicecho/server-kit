@@ -32,7 +32,7 @@ checkMcpBudget(async () => (await client.listTools()).tools);
 - `contextFromRequest` takes the context factory /graphql uses, so a key or a session means the same on both doors.
 - `toolOptions` selects one level, allows an explicit null on writes only, drops filters and orders on other tables, and reads read-only and destructive hints from the create, update and delete prefixes. An option written after the spread replaces it.
 - `hints` are keyed by the MCP name (`create_task`), and `include` by the field (`Mutation.createTask`).
-- `mcpEndpoint(names, { endpoint, version, description, auth? })` is the door's AI Catalog entry and Server Card, whose remote lists `SUPPORTED_PROTOCOL_VERSIONS`, named by `discoveryNames` from `/discovery` (09-discovery.md). It needs `@cubicecho/mcp-discovery`, an optional peer.
+- The door answers `server/discover` (MCP 2026-07-28) itself: its protocol versions, capabilities and name, which is how a client that found it on the LAN (09-discovery.md) learns what it is. It needs no key: `contextFromRequest` is read only when a call runs, so a context factory that refuses a missing key still lets it through. `toolsFor` and `serverFor` read the context first, so with either the factory gives a caller without a key an anonymous context, not an error.
 - `checkMcpBudget` holds one tool to `MCP_DEFAULTS.maxToolSchemaChars` and the listing to `maxToolListChars`. List through a real client, as an agent would.
 
 ## A hand-written door
@@ -105,3 +105,15 @@ router.all('/', (_request, response) => refuseJsonRpc(response, HttpStatus.Metho
 - A question is the spec's `ElicitRequest['params']` (exported as `Question`), and an answer its `ElicitResult`, checked against the spec's schema. An answer that doesn't parse is `{ action: 'decline' }`.
 - `McpCalls` reads a request id within its scope, as clients number their own requests. `end()` forgets the call; a cancel without an id reaches nothing.
 - `refuseJsonRpc(response, status, message)` answers in JSON-RPC's error envelope (`JSON_RPC_REFUSED`, id null) before an MCP server reads the request: a missing key, a GET or DELETE on a stateless door.
+- `isDiscoverRequest(body)` is true for a single `server/discover` request. A key check lets it through, so a client can ask the door what it is before it holds a key; the answer is what the server declares (versions, capabilities, name, `instructions`), so keep anything private out of those:
+
+```ts
+router.post('/', (request, response) => {
+  const isAllowed = keyOf(request) !== undefined || isDiscoverRequest(request.body);
+  if (isAllowed === false) {
+    refuseJsonRpc(response, HttpStatus.Unauthorized, 'Send a workspace key.');
+    return;
+  }
+  // …the door
+});
+```

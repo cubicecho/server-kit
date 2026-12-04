@@ -47,8 +47,6 @@ export interface DiscoveryNames {
   slug: string;
   /** The mDNS instance name, such as `AI Router on nas`. A server that watches the network skips its own. */
   instance: string;
-  /** The `urn:air` publisher of its MCP endpoints, such as `nas.ai-router`. */
-  publisher: string;
   /** Where its source lives. */
   repository: SourceRepository;
   /**
@@ -75,7 +73,6 @@ export function discoveryNames(options: DiscoveryNamesOptions): DiscoveryNames {
     host,
     slug,
     instance: `${title} on ${host}`,
-    publisher: `${slug}.${app}`,
     repository: options.repository ?? { url: `${GITHUB}/${app}`, source: 'github' },
     serviceName: (endpoint) => `${NAMESPACE}.${app}.${slug}/${endpoint}`,
   };
