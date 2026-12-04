@@ -32,6 +32,8 @@ Then replace the server's own copies, one concern per commit, with only that con
 | a connection-retry loop, `ssl` logic | `prepareDatabase`, `connectionOptions` | boot.md, in the Postgres 18 release |
 | hand-written id and timestamp columns | `id()`, `moment()`, `timestamps()` | database.md, in the Postgres 18 release |
 | `contextFromRequest`-like code for `/mcp`, its own budgets | `contextFromRequest`, `toolOptions`, `checkMcpBudget` | mcp.md |
+| `HttpStatus` in `wire.ts` | `HttpStatus` from `/http` | defaults.md |
+| `nameSchema` or a name regex, `NAME_DEFAULTS` | `nameSchema` from `/names` | graphql.md |
 | `discovery/endpoints.ts` building card names, `createAdvertiser` from mcp-discovery | `discoveryNames`, `mcpEndpoint`, `graphqlEndpoint`, `createLanAdvertiser` | discovery.md |
 | copies of the kit's defaults groups | overrides where the thing is built | defaults.md |
 

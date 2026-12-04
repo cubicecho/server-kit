@@ -15,9 +15,10 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 - `src/db/`: making a database ready at boot. Needs the optional peer `postgres`
 - `src/discovery/`: the names a server advertises under, its GraphQL services entry and its LAN announcements. Needs the optional peer `@cubicecho/graphql-mdns-discovery`, and `@cubicecho/mcp-discovery` only to announce an MCP door
 - `src/graphql/`: limits, coded errors, validation and logging for Yoga
-- `src/http/`: shutdown, health, the built app and the OIDC redirects
+- `src/http/`: shutdown, health, the built app, the OIDC redirects and `HttpStatus`
 - `src/lock/`: making one process the only one that uses a database. Needs no peer: the app makes the connection
 - `src/mcp/`: the options, the caller and the catalog card an MCP door over a generated schema shares. Needs the optional peers `@cubicecho/graphql-mcp` and `@cubicecho/mcp-discovery`
+- `src/names/`: the name rule, as a zod schema the caller hands in. Needs no peer
 - `src/testing/`: checks an app's tests call. Only `index.ts` imports Vitest
 - `src/consts.ts`: the Postgres majors, the SQLSTATE codes the kit reads (`SqlState`) and unit conversions. Internal but the majors
 - `src/settings.ts`: `withDefaults`, the one way a defaults group is merged with overrides, and `hostnameOf`. Internal

@@ -16,6 +16,7 @@ Every limit, timeout, size and lifetime a server uses is a member of a read-only
 | `RATE_LIMIT_DEFAULTS` | the sign-in throttle | `createRateLimiter` | kit, `/auth` |
 | `OPERATION_LIMIT_DEFAULTS` | page sizes, depth, aliases, cost | build-schema.ts, `useOperationLimits` | kit, `/graphql` |
 | `MCP_DEFAULTS` | selection depth, tool schema budgets | `toolOptions`, `checkMcpBudget` | kit, `/mcp` |
+| `NAME_DEFAULTS` | how long a name may be | `nameSchema` | kit, `/names` |
 | `SERVER_DEFAULTS` | the port, which proxy hops are trusted | config.ts | server |
 | `SECRET_DEFAULTS` | the shortest secret, whether setup is open | config.ts, preflight.ts | server |
 | `OIDC_DEFAULTS` | what the environment's provider is called, how its secret is sent | config.ts | server |
