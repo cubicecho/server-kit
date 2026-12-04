@@ -55,7 +55,7 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 | `@vantreeseba/graphql-casl` | ^1.12 |
 | `@cubicecho/graphql-mcp` (with `/mcp`) | ^4 |
 | `@cubicecho/mcp-host` (with `/mcp`; a hand-written door, `McpQuestions`, `McpCalls`) | ^1 |
-| `@cubicecho/mcp-discovery` (to announce an MCP door) | ^1 |
+| `@cubicecho/mcp-discovery` (to announce an MCP door) | ^0.9 |
 | `@cubicecho/graphql-mdns-discovery` | ^1.2 |
 | `@cubicecho/discovery-core` (with `/discovery`, for the instance name; both discovery libraries use it too) | ^1.4, one copy |
 | `bonjour-service` (to announce or look) | ^1.4 |
