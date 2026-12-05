@@ -1,6 +1,6 @@
 # MCP
 
-`@cubicecho/server-kit/mcp` has what every MCP door over a drizzle-graphql schema shares: how the caller is read, and the options that keep the listing small. It needs `@cubicecho/graphql-mcp`, an optional peer. For a door written by hand it re-exports `@cubicecho/mcp-host` (`createMcpServer`, `createMcpHttpHandler`, `currentNodeRequest`, `MODERN_PROTOCOL_VERSION`, `SUPPORTED_PROTOCOL_VERSIONS`, the `McpExtension` and `HostRequestContext` types), and has what a stateless door needs to ask a 2025-era client questions and take its cancels. That part needs `@cubicecho/mcp-host`, an optional peer.
+`@cubicecho/server-kit/mcp` has what every MCP door over a drizzle-graphql schema shares: how the caller is read, and the options that keep the listing small. Those are for `@cubicecho/graphql-mcp`, an optional peer, but the entry only names its types and never loads it, so a door without it imports the rest freely. For a door written by hand it re-exports `@cubicecho/mcp-host` (`createMcpServer`, `createMcpHttpHandler`, `currentNodeRequest`, `MODERN_PROTOCOL_VERSION`, `SUPPORTED_PROTOCOL_VERSIONS`, the `McpExtension` and `HostRequestContext` types), and has what a stateless door needs to ask a 2025-era client questions and take its cancels. That part needs `@cubicecho/mcp-host`, an optional peer.
 
 - [A hand-written door](#a-hand-written-door)
 - [A stateless door that asks 2025-era clients questions](#a-stateless-door-that-asks-2025-era-clients-questions)
