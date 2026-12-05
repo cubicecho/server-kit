@@ -1,6 +1,6 @@
 # Discovery
 
-`@cubicecho/server-kit/discovery` names a server the way every cubicecho server is named, lists its GraphQL API in its services document, and keeps its `_graphql._tcp` and `_mcp._tcp` announcements in step with a switch the app owns. It needs `@cubicecho/graphql-mdns-discovery` and `@cubicecho/discovery-core` (^1.4), optional peers, `@cubicecho/mcp-discovery` (^1) only to announce an MCP door, and `bonjour-service` to announce.
+`@cubicecho/server-kit/discovery` names a server the way every cubicecho server is named, lists its GraphQL API in its services document, and keeps its `_graphql._tcp` and `_mcp._tcp` announcements in step with a switch the app owns. It needs `@cubicecho/graphql-mdns-discovery` and `@cubicecho/discovery-core` (^1.4), optional peers, `@cubicecho/mcp-discovery` (^0.9) only to announce an MCP door, and `bonjour-service` to announce.
 
 An MCP door has no document of its own: mDNS says where it is, and a client asks the door itself with `server/discover` (MCP 2026-07-28), which the door answers without a key (07-mcp.md).
 

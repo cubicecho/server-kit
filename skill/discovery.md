@@ -14,7 +14,7 @@ Three libraries do the work, and the kit only names things the way every cubicec
 |---|---|
 | `@cubicecho/discovery-core` (^1.4) | Serving and fetching the GraphQL document, the one mDNS responder a process shares, and `fitInstanceName`, which the kit's instance name goes through. Never imported by a server |
 | `@cubicecho/graphql-mdns-discovery` | The GraphQL services document and `_graphql._tcp` |
-| `@cubicecho/mcp-discovery` (^1) | `_mcp._tcp`, one per endpoint (TXT v2: path, TLS, required header names), and `discoverServer`. No documents |
+| `@cubicecho/mcp-discovery` (^0.9) | `_mcp._tcp`, one per endpoint (TXT v2: path, TLS, required header names), and `discoverServer`. No documents |
 
 | Kit export | Entry | Builds |
 |---|---|---|

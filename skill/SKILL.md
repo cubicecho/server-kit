@@ -40,16 +40,17 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 
 | Package | Version |
 |---|---|
-| `@cubicecho/server-kit` | ^0.19 |
+| `@cubicecho/server-kit` | ^0.20 |
 | Node | 26 |
-| Postgres / PGlite (tests) | 18 or later / ^0.5 |
+| Postgres | 18 or later |
+| `@electric-sql/pglite` (tests) | ^0.5 |
 | `drizzle-orm`, `drizzle-kit` | `1.0.0-rc.5`, exact |
 | `@vantreeseba/drizzle-graphql` | ^19 |
-| `postgres` | ^4 (^3.4 is still accepted; it ends the process when a connection drops mid-transaction) |
-| `graphql` | 16 |
+| `postgres` | ^4 or ^3.4 (^3.4 ends the process when a connection drops mid-transaction, so take ^4) |
+| `graphql` | ^16 |
 | `graphql-yoga` | ^6 |
-| `express` | 5 |
-| `better-auth`, `@better-auth/sso`, `@better-auth/api-key` | ^1.7.28 |
+| `express` | ^5 |
+| `better-auth`, `@better-auth/sso`, `@better-auth/api-key` | >=1.7.28 <1.8.0 (they move together, one minor at a time) |
 | `@cubicecho/better-auth-oidc-pairing` | ^1.1 |
 | `@cubicecho/graphql-better-auth` | ^1.1 |
 | `@vantreeseba/graphql-casl` | ^1.12 |
@@ -61,10 +62,10 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 | `bonjour-service` (to announce or look) | ^1.4 |
 | `zod` | ^4.6.5 (with `/names`, a peer from it) |
 | `nodemailer` (an optional dependency) | ^10 |
-| `vitest` | 5 |
+| `vitest` | ^5 |
 | `typescript` | 7 |
 
-- **A version changes here first, then in the kit's peers, then in each server.** A server doesn't move a singleton on its own, and never installs with `--legacy-peer-deps`, which drops packages better-auth needs.
+- **A version changes here and in the kit's peers in one commit (`docs:check` holds the two equal), then in each server.** A server doesn't move a singleton on its own, and never installs with `--legacy-peer-deps`, which drops packages better-auth needs.
 - **Adopting any part of the kit means the whole set.** See adopting.md.
 - `graphql` 17 and PGlite 0.6 are out and have not been tried. Don't move to either in passing.
 
