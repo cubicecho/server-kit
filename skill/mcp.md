@@ -2,7 +2,7 @@
 
 How a server opens `/mcp` beside `/graphql` with `/mcp` from the kit and `@cubicecho/graphql-mcp`, and what bounds it.
 
-**Contents:** [mcp/endpoint.ts](#mcpendpointts) · [Mounting it](#mounting-it) · [Limits on this door](#limits-on-this-door) ·
+**Contents:** [mcp/endpoint.ts](#mcpendpointts) · [Mounting it](#mounting-it) · [The 401 and protected-resource metadata](#the-401-and-protected-resource-metadata) · [Limits on this door](#limits-on-this-door) ·
 [Budgets and hygiene](#budgets-and-hygiene) · [Both protocol eras](#both-protocol-eras) ·
 [A stateless door on the SDK](#a-stateless-door-on-the-sdk)
 
@@ -66,7 +66,25 @@ export function createMcpHandler(schema: GraphQLSchema, contextFor: ContextFacto
 - **`app.all`, not `app.post`:** clients also send GET and DELETE to the same path, and with `post` those get an Express HTML 404.
 - The same body cap as `/graphql`, never a bare `express.json()`. On plain `node:http`, parse the body yourself with the same cap.
 - Close it (`await handler.close()`) in `stopOnSignals`'s `after`, before the pool.
-- It answers `server/discover` (2026-07-28) itself, without a key: graphql-mcp reads `contextFromRequest` only when a call runs. With `toolsFor` or `serverFor` the context is read first, so the factory gives a caller without a key an anonymous context, never an error. The door serves no discovery document; it is announced as `_mcp._tcp` (discovery.md).
+- It answers `server/discover` (2026-07-28) itself, without a key: graphql-mcp reads `contextFromRequest` only when a call runs. With `toolsFor` or `serverFor` the context is read first, so the factory gives a caller without a key an anonymous context, never an error. The door serves no discovery document; it is announced as `_mcp._tcp` (discovery.md). Its OAuth protected-resource metadata is served apart, below.
+
+## The 401 and protected-resource metadata
+
+A server is an OAuth protected resource (RFC 9728, MCP's authorization spec). An MCP client that is refused reads `WWW-Authenticate: Bearer resource_metadata="…"`, fetches that document, and starts OAuth with the authorization server it names. Without the header it tries `/.well-known/oauth-protected-resource/mcp`, then `/.well-known/oauth-protected-resource`. Serve both, from `/http`:
+
+```ts
+mountProtectedResourceMetadata(app, { serverUrl: serverUrl(), scopes: [SCOPE], authorizationServers: pairedIssuers });
+const MCP_CHALLENGE = { resourceMetadata: protectedResourceMetadataUrl(`${serverUrl()}/mcp`), scopes: [SCOPE] };
+// in a key check in front of the door:
+refuseJsonRpc(response, HttpStatus.Unauthorized, `Send Authorization: Bearer ${API_KEY_PREFIX}….`, MCP_CHALLENGE);
+```
+
+- **`authorizationServers` is the app's getter**, read at each request: the paired OIDC provider's issuer from `sso_providers` (sso.md), `[]` before pairing, when the document leaves `authorization_servers` out. The kit reads no app state.
+- **One scope per server**, its name (`SCOPE = 'notes'`), named once in its defaults. Mapping scopes onto permissions comes later.
+- **Mount it before the static handler**, beside `mountAuthRedirects`. It serves the root document and one for each of `/mcp` and `/graphql`, whose `resource` is the door's URL, as RFC 9728 checks.
+- **Nothing in it names tenant data**, a bucket or a user: it is public.
+- **The 401 for `/graphql`** carries the same header with `refuseUnauthorized(res, challenge, body)`, or `bearerChallenge(challenge)` in a Yoga error's `extensions.http.headers`. An anonymous call that reaches the permission layer is not a 401, so add it only where the server refuses before GraphQL runs.
+- **Keep it in one place in `createApp`**, so a server in the `off` auth mode leaves all of it out.
 
 ## Limits on this door
 
@@ -108,7 +126,7 @@ A door that is not a generated schema (ai-router's and agent-router's agents doo
 - **The scope is the caller's key** (or whatever names who may answer). An answer or a cancel from another scope reaches nothing.
 - **The POST handler takes an answer before it builds a server**: `isJsonRpcResponse(body) && questions.answer(scope, body)`, then `202`.
 - **A question goes out only in a mode the client named** in its elicitation capability; any other is declined without being sent, as the spec says.
-- **Refuse before the server reads the request with `refuseJsonRpc`**: no key is a 401, and a GET or DELETE on a stateless door is a 405.
+- **Refuse before the server reads the request with `refuseJsonRpc`**: no key is a 401, with the door's challenge as its fourth argument (above), and a GET or DELETE on a stateless door is a 405.
 - **Let `server/discover` past the key check** with `isDiscoverRequest(body)`, so a client that found the door on the LAN can ask what it is. It answers with what the server declares (versions, capabilities, name, `instructions`): keep anything private out of those.
 - **Only `createMcpHttpHandler` answers `server/discover`.** The SDK installs that handler only on the servers it builds, and a hand-built `McpServer` behind `NodeStreamableHTTPServerTransport` refuses the 2026-07-28 version header with a 400. A door with its own per-POST transport keeps it for the requests `isLegacyRequest` (from `@cubicecho/mcp-host`) calls legacy, sends the rest to `createMcpHttpHandler` with `legacy: 'reject'`, and puts the `isDiscoverRequest` gate in front of that. The code is in `07-mcp.md`.
 - **The gate runs after `express.json()`**, in the route. A check in `router.use` ahead of the body parser sees no body, so it never lets `server/discover` through.

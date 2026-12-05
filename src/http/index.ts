@@ -19,6 +19,18 @@ export {
   type OpenAiFailure,
   openAiErrorBody,
 } from './openai-error.ts';
+export {
+  type BearerChallenge,
+  bearerChallenge,
+  mountProtectedResourceMetadata,
+  PROTECTED_RESOURCE_WELL_KNOWN,
+  type ProtectedResourceMetadata,
+  type ProtectedResourceMountOptions,
+  type ProtectedResourceOptions,
+  protectedResourceMetadata,
+  protectedResourceMetadataUrl,
+  refuseUnauthorized,
+} from './protected-resource.ts';
 export { drain, type ShutdownSteps, stopOnSignals } from './shutdown.ts';
 export { createStaticHandler, type StaticHandler, type StaticLog } from './static.ts';
 export { HttpStatus } from './status.ts';

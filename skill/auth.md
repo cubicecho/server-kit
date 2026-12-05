@@ -336,6 +336,7 @@ return created.key;
 - Key management is a hand-written mutation, not a served endpoint, and is allowed **only from a session**, so a leaked key can't mint its successor.
 - **A key belongs to a person.** List, rename and revoke are Drizzle reads and deletes on `apikeys` scoped by `referenceId`; someone else's key is `NOT_FOUND`, and a service's admin may see all. Deleting the row revokes it.
 - **A key has no admin rights, even an admin's.** An admin operation an agent needs is a named scope an admin grants.
+- **The 401 for a missing credential points at the server's protected-resource metadata** (`WWW-Authenticate: Bearer resource_metadata="…"`), which names the paired provider as its authorization server: mcp.md, "The 401 and protected-resource metadata".
 - Every credential a service accepts works on every door it is meant for: test a key against `/graphql` and `/mcp`. Metadata may be double-encoded JSON in some plugin versions; parse defensively.
 
 ## The secret

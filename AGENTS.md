@@ -15,7 +15,7 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 - `src/db/`: making a database ready at boot. Needs the optional peer `postgres`
 - `src/discovery/`: the names a server advertises under, its GraphQL services entry and its LAN announcements. Needs the optional peers `@cubicecho/graphql-mdns-discovery` and `@cubicecho/discovery-core` (the instance name), and `@cubicecho/mcp-discovery` only to announce an MCP door
 - `src/graphql/`: limits, coded errors, validation and logging for Yoga
-- `src/http/`: shutdown, health, the built app, the OIDC redirects, `HttpStatus` and OpenAI's error envelope
+- `src/http/`: shutdown, health, the built app, the OIDC redirects, the RFC 9728 protected-resource metadata and its 401 challenge, `HttpStatus` and OpenAI's error envelope
 - `src/lock/`: making one process the only one that uses a database. Needs no peer: the app makes the connection
 - `src/mcp/`: the options and the caller an MCP door over a generated schema shares. Serves the optional peer `@cubicecho/graphql-mcp` but imports only its types, so loading the entry never requires it. Its mcp-host re-exports, and the questions, calls, JSON-RPC refusals and `server/discover` check for a stateless door, need the optional peer `@cubicecho/mcp-host`. Nothing here imports `@modelcontextprotocol/*`
 - `src/names/`: the name rule, as a zod schema. Needs the optional peer `zod`

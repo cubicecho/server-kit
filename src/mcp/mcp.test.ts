@@ -9,11 +9,19 @@ import {
   MODERN_PROTOCOL_VERSION,
   ProtocolEra,
 } from '@cubicecho/mcp-host';
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import {
+  type AuthProvider,
+  Client,
+  discoverOAuthProtectedResourceMetadata,
+  extractWWWAuthenticateParams,
+  type OAuthProtectedResourceMetadata,
+  StreamableHTTPClientTransport,
+} from '@modelcontextprotocol/client';
 import express from 'express';
 import { buildSchema, GraphQLObjectType } from 'graphql';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bearerApiKey } from '../auth/api-keys.ts';
+import { mountProtectedResourceMetadata, protectedResourceMetadataUrl } from '../http/protected-resource.ts';
 import { HttpStatus } from '../http/status.ts';
 import { contextFromRequest, isDiscoverRequest, refuseJsonRpc, toolOptions } from './index.ts';
 
@@ -297,5 +305,59 @@ describe('isDiscoverRequest', () => {
     expect(isDiscoverRequest([{ jsonrpc: '2.0', id: 1, method: 'server/discover' }])).toBe(false);
     expect(isDiscoverRequest({ jsonrpc: '2.0', id: 1, result: {} })).toBe(false);
     expect(isDiscoverRequest(undefined)).toBe(false);
+  });
+});
+
+describe.each(ERAS)('a refused call on the $era era', ({ mode }) => {
+  it('carries WWW-Authenticate, from which an SDK client finds the metadata and comes back with a key', async () => {
+    const door = createMcpHttpHandler(createMcpServer({ name: 'agents', version: '1', register: () => undefined }));
+    const app = express();
+    const { server, url } = await listen(app);
+    const serverUrl = new URL(url).origin;
+    const resourceMetadata = protectedResourceMetadataUrl(url);
+    mountProtectedResourceMetadata(app, {
+      serverUrl,
+      scopes: ['agents'],
+      authorizationServers: () => ['https://heautou.example'],
+    });
+    app.all('/mcp', express.json(), (request, response) => {
+      if (request.get('authorization') === `Bearer ${KEY}`) {
+        door(request, response);
+        return;
+      }
+      refuseJsonRpc(response, HttpStatus.Unauthorized, `Send Authorization: Bearer ${PREFIX}….`, {
+        resourceMetadata,
+        scopes: ['agents'],
+      });
+    });
+
+    let token: string | undefined;
+    const seen: { url?: URL; scope?: string; metadata?: OAuthProtectedResourceMetadata } = {};
+    const authProvider: AuthProvider = {
+      token: async () => token,
+      onUnauthorized: async ({ response, serverUrl: door, fetchFn }) => {
+        const { resourceMetadataUrl, scope } = extractWWWAuthenticateParams(response);
+        seen.url = resourceMetadataUrl;
+        seen.scope = scope;
+        seen.metadata = await discoverOAuthProtectedResourceMetadata(door, { resourceMetadataUrl }, fetchFn);
+        token = KEY;
+      },
+    };
+    const client = new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode } });
+    try {
+      await client.connect(new StreamableHTTPClientTransport(new URL(url), { authProvider }));
+      expect(seen.url?.href).toBe(`${serverUrl}/.well-known/oauth-protected-resource/mcp`);
+      expect(seen.scope).toBe('agents');
+      expect(seen.metadata).toEqual({
+        resource: url,
+        authorization_servers: ['https://heautou.example'],
+        scopes_supported: ['agents'],
+        bearer_methods_supported: ['header'],
+      });
+    } finally {
+      await client.close();
+      server.closeAllConnections();
+      server.close();
+    }
   });
 });

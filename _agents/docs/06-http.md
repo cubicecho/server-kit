@@ -1,6 +1,6 @@
 # HTTP
 
-`@cubicecho/server-kit/http` has what surrounds an Express app: a clean stop, the health check, serving the built app, the two OIDC redirects, and the DNS-rebinding guards.
+`@cubicecho/server-kit/http` has what surrounds an Express app: a clean stop, the health check, serving the built app, the two OIDC redirects, the DNS-rebinding guards, and the server's OAuth protected-resource metadata (RFC 9728) with the 401 that points at it.
 
 ```ts
 import { checkHealth, createStaticHandler, HTTP_DEFAULTS, HttpStatus, mountAuthRedirects } from '@cubicecho/server-kit/http';
@@ -47,3 +47,32 @@ app.use('/mcp', createOriginMiddleware(() => allowedOrigins()));
 - `createHostMiddleware(getAllowedHosts, reject?)` passes a request with no `Host`, or one whose host (port dropped, IPv6 brackets and a trailing dot taken off, lowercased) is loopback, an address of one of the machine's interfaces, or one `getAllowedHosts()` lists. An entry is a host name, such as `nas` or `nas.local`, or a URL whose host counts. Anything else is refused: `Host "<host>" is not allowed`.
 - Both read their list on every request. `reject(res, message)` writes the 403 in the caller's envelope; without it `sendForbidden` sends `{ error: message, code: 'FORBIDDEN' }` with a 403.
 - `isLoopbackOrigin(origin)`, `isLoopbackHost(host)`, `hostOf(header)` (null for a value that is not a host and an optional port) and `isLocalAddress(host, interfaces?)` are the checks they use.
+
+## Protected-resource metadata and the 401
+
+Each server is an OAuth protected resource (RFC 9728). It says so keylessly at `/.well-known/oauth-protected-resource`, and each door at that path followed by the door's (`/.well-known/oauth-protected-resource/mcp`), where an MCP client looks first. A refusal for a missing credential points at the door's document with `WWW-Authenticate`, which is where the client starts OAuth discovery.
+
+```ts
+import {
+  mountProtectedResourceMetadata,
+  protectedResourceMetadataUrl,
+  refuseUnauthorized,
+} from '@cubicecho/server-kit/http';
+
+mountProtectedResourceMetadata(app, {
+  serverUrl: serverUrl(),
+  scopes: ['notes'],
+  // The paired provider's issuer, read at each request: [] before pairing.
+  authorizationServers: async () => (await db.select({ issuer: ssoProviders.issuer }).from(ssoProviders)).map((row) => row.issuer),
+});
+
+const graphqlChallenge = { resourceMetadata: protectedResourceMetadataUrl(`${serverUrl()}/graphql`), scopes: ['notes'] };
+refuseUnauthorized(res, graphqlChallenge, { errors: [{ message: 'Not authenticated', extensions: { code: 'UNAUTHENTICATED' } }] });
+```
+
+- `mountProtectedResourceMetadata(app, { serverUrl, authorizationServers, scopes?, paths?, log? })` serves the server's document (`resource` is `serverUrl`) and one per door in `paths`, `['/mcp', '/graphql']` unless given, whose `resource` is the door's URL. Mount it before the static handler. Anyone may read them, from any origin. When `authorizationServers()` throws, it logs and answers 503.
+- `authorizationServers` is the app's getter: the kit reads no app state. Return the paired OIDC provider's issuer, and `[]` before pairing.
+- `protectedResourceMetadata({ resource, authorizationServers?, scopes? })` is the document: `resource` without a trailing slash or fragment, `authorization_servers`, `scopes_supported`, and `bearer_methods_supported: ["header"]`. An empty list is left out, as RFC 9728 says, so before pairing there is no `authorization_servers`. Nothing in it names tenant data, a bucket or a user. It throws a `TypeError` for a resource or issuer that is not an absolute http(s) URL.
+- `protectedResourceMetadataUrl(resource)` puts the well-known path between the host and the resource's path: `https://notes.example/mcp` gives `https://notes.example/.well-known/oauth-protected-resource/mcp`.
+- `bearerChallenge({ resourceMetadata, scopes?, error? })` is the header's value, `Bearer resource_metadata="…", scope="notes"`, for a refusal that is not written through Express, such as a Yoga error's `extensions.http.headers`. `refuseUnauthorized(res, challenge, body)` answers 401 with it and the body in the door's own envelope. The MCP door passes the challenge to `refuseJsonRpc` (07-mcp.md).
+- One scope per server for now: the server's name. Leave all of this out where a server serves no OAuth (the `off` auth mode): nothing else depends on it.
