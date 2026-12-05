@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { MS_PER_SECOND } from '../consts.ts';
+import { consoleLogger, type Logger } from '../log/logger.ts';
 import { LOCK_DEFAULTS, type LockSettings } from './defaults.ts';
 import { DatabaseLockError, DatabaseLockErrorCode } from './errors.ts';
 
@@ -40,11 +41,11 @@ export interface LockOptions extends Partial<LockSettings> {
    */
   advice?: string;
   /**
-   * Told once, when the first try finds the lock held.
+   * Warned once, when the first try finds the lock held.
    *
-   * @defaultValue `console.warn`
+   * @defaultValue `consoleLogger`
    */
-  log?: (message: string) => void;
+  log?: Logger;
 }
 
 /**
@@ -101,7 +102,7 @@ async function describeHolder(session: LockSession, key: ReturnType<typeof keyPa
  * the connection drops as it is taken. The driver's own error when the connection fails. It is closed either way.
  */
 export async function holdPostgresLock(session: LockSession, options: LockOptions): Promise<ReleaseLock> {
-  const { app, onLost, advice = DEFAULT_LOCK_ADVICE, log = console.warn } = options;
+  const { app, onLost, advice = DEFAULT_LOCK_ADVICE, log = consoleLogger } = options;
   const { waitMs = LOCK_DEFAULTS.waitMs, retryDelayMs = LOCK_DEFAULTS.retryDelayMs } = options;
   const key = keyParameter(options.key);
   let isHeld = false;
@@ -149,7 +150,10 @@ export async function holdPostgresLock(session: LockSession, options: LockOption
         throw new DatabaseLockError(DatabaseLockErrorCode.InUse, advice === '' ? refusal : `${refusal} ${advice}`);
       }
       if (tries === 1) {
-        log(`[db] the database is in use (${holder}); waiting up to ${waitMs / MS_PER_SECOND} s for it to stop`);
+        log.warn(`[db] the database is in use (${holder}); waiting up to ${waitMs / MS_PER_SECOND} s for it to stop`, {
+          holder,
+          waitMs,
+        });
       }
       await sleep(retryDelayMs);
     }

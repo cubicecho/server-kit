@@ -1,10 +1,10 @@
 # Boot and the Express app
 
-How a server's `index.ts`, its db client and `createApp` are wired from `/db`, `/http`, `/graphql` and `/lock`.
+How a server's `index.ts`, its db client and `createApp` are wired from `/db`, `/http`, `/graphql`, `/lock` and `/log`.
 
 **Contents:** [The db client](#the-db-client) · [index.ts: boot only](#indexts-boot-only) ·
 [http/app.ts: build the app, don't run it](#httpappts-build-the-app-dont-run-it) ·
-[graphql/handler.ts](#graphqlhandlerts) · [Shutdown](#shutdown) · [One process per database](#one-process-per-database) ·
+[graphql/handler.ts](#graphqlhandlerts) · [Shutdown](#shutdown) · [One process per database](#one-process-per-database) · [Logging](#logging) ·
 [Health and static files](#health-and-static-files) · [In a service](#in-a-service)
 
 Paths are an app's (`server/src/`, and a `db` workspace). A service is one package with the same folders under `server/`; the `cubicecho-backend` skill's app.md and service.md have the layouts.
@@ -204,8 +204,8 @@ export function createGraphQLHandler(deps: ContextDeps) {
     schema,
     graphqlEndpoint: '/graphql',
     graphiql: isProduction() === false,
-    // Masked errors are logged here with their real cause (graphql.md).
-    logging: graphqlLogger,
+    // Masked errors are logged here with their real cause (graphql.md). The server's Logger goes in, when it has one.
+    logging: graphqlLogger(),
     requestId: REQUEST_ID,
     // Only a person introspects in production (graphql.md, "Introspection").
     plugins: [useOperationLimits(), ...(isProduction() ? [useIntrospectionGate<ServerContext>({ allow: isPerson(contextFor) })] : [])],
@@ -215,7 +215,7 @@ export function createGraphQLHandler(deps: ContextDeps) {
 }
 ```
 
-- **Every `createYoga` passes `logging: graphqlLogger` and `requestId: REQUEST_ID`.** Yoga 6 has no `YogaLogger` type, and the object of four functions Yoga 5 took now fails every request with "log.child is not a function". Yoga also trusts an incoming `x-request-id` unless told not to.
+- **Every `createYoga` passes `logging: graphqlLogger()` and `requestId: REQUEST_ID`.** `graphqlLogger(log)` takes the server's `Logger` ("Logging" below). Yoga 6 has no `YogaLogger` type, and the object of four functions Yoga 5 took now fails every request with "log.child is not a function". Yoga also trusts an incoming `x-request-id` unless told not to.
 - `createGraphQLHandler` leaves its return type to inference: Yoga's server type is long, and nothing outside app.ts names it.
 - `createContextFactory` and `Context` are in core/context.ts (auth.md, "Context").
 - `isPerson(contextFor)` is the server's own: it returns `(request, { req }) => Promise<boolean>`, reading the caller with `contextFor(request.headers, req?.ip)` and answering whether it is a person. It returns `false` for a caller the factory refuses, rather than throwing.
@@ -261,9 +261,24 @@ const releaseLock = await holdPostgresLock(session, {
 - **Shutdown releases it last:** `after` closes the pool, then calls `releaseLock()`, so the last write is in before another process may start.
 - The lock's connection is `pg`, which the server installs; the kit needs no peer for it. After a silent network loss Postgres holds the old connection's lock until it notices, so a restart is refused until then.
 
+## Logging
+
+Every kit function that logs takes a `log`, one `Logger` from `/log`: `{ info, warn, error }`, each `(message, fields?)`. Leave it out and the lines go to the console through `consoleLogger`.
+
+```ts
+import { fromPino, type Logger } from '@cubicecho/server-kit/log';
+import pino from 'pino';
+
+// core/log.ts, made once. A server on the console needs none of this.
+export const log: Logger = fromPino(pino());
+```
+
+- **Make one and pass it to each**: `prepareDatabase`'s and `holdPostgresLock`'s options, `stopOnSignals`'s steps, `createStaticHandler`'s and `mountAuthRedirects`'s options, `checkHealth`'s third argument, `createLanAdvertiser`'s deps, `graphqlLogger(log)`, and `checkPostgresVersion`'s second argument in tests. A server that logs to the console passes nothing.
+- **The kit picks the level**: `info` for what the server is doing, `warn` for what it carries on through, `error` for a failure. An error goes in `fields.error`, whole, so its stack and causes reach the sink; `fromPino` hands it to pino as `err`.
+- Any other sink is three functions. A server's own lines go through the same `Logger`, with their `[subsystem]` tag (graphql.md).
+
 ## Health and static files
 
-- **Every kit function that logs takes a `log`, and falls back to `console`.** Pass the server's own where it has one (`stopOnSignals`'s steps, `createStaticHandler`'s and `mountAuthRedirects`'s options, `checkHealth`'s third argument); leave it out and the lines go to the console as before.
 - **`/healthz` answers `{ ok, version }` and never says why it is not ok.** Anyone may ask, and a driver's error names hosts. `checkHealth` round-trips to Postgres and logs the error with its cause, so monitoring that wants the reason reads the log.
 - `createStaticHandler` serves the built app: `/assets/` and `/_expo/` files are kept for a year (`HTTP_DEFAULTS.immutableCacheSeconds`, overridden as its second argument), and one that is gone is a 404. Any other path that is not a file is `index.html`.
 - **It answers every path**, so `/healthz`, `/mcp` and `mountAuthRedirects` are mounted before it.
@@ -285,7 +300,7 @@ export function createApp({ dist, limiter = createRateLimiter(), ...deps }: AppD
     schema,
     graphqlEndpoint: '/graphql',
     graphiql: isProduction() === false,
-    logging: graphqlLogger,
+    logging: graphqlLogger(),
     requestId: REQUEST_ID,
     plugins: [useOperationLimits(), ...(isProduction() ? [useIntrospectionGate({ allow: isPerson(contextFor) })] : [])],
     context: ({ request, req }) => contextFor(request.headers, req?.ip),

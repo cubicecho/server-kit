@@ -1,6 +1,7 @@
 import { DEFAULT_GRAPHQL_PATH } from '@cubicecho/graphql-mdns-discovery';
 import type { Advertisement, Advertiser } from '@cubicecho/graphql-mdns-discovery/mdns';
 import { advertiseGraphql, createGraphqlAdvertiser } from '@cubicecho/graphql-mdns-discovery/mdns';
+import { consoleLogger, type Logger } from '../log/logger.ts';
 
 /** What one announcement is started with. */
 export interface Announcement {
@@ -53,8 +54,13 @@ export interface LanAdvertiserDeps {
   isWanted: () => boolean;
   /** What to announce. */
   options: () => LanAdvertisement;
-  /** Told when an announcement starts or stops, and why one could not start. */
-  log: (message: string) => void;
+  /**
+   * Told when an announcement starts or stops (`info`), and why one could not start or failed later (`warn`, with the
+   * error in `error`). Each line carries `service`, `GraphQL` or `MCP`.
+   *
+   * @defaultValue `consoleLogger`
+   */
+  log?: Logger;
   /** Replaces how each service type is announced. For tests. */
   announce?: { graphql?: Announce; mcp?: Announce };
 }
@@ -95,11 +101,33 @@ function typeAdvertiser(
   deps: LanAdvertiserDeps,
   type: { label: string; isServed: () => boolean; options: () => Announcement; start: Announce },
 ): Advertiser {
+  const { log = consoleLogger } = deps;
+  const fields = { service: type.label };
+  // The advertiser reports a failed start as a bare line, so the start below keeps the error for that line.
+  let failure: { error: unknown } | null = null;
   return createGraphqlAdvertiser({
     isWanted: () => deps.isWanted() && type.isServed(),
-    options: type.options,
-    log: (message) => deps.log(`${type.label}: ${message}`),
-    start: type.start,
+    options: () => ({
+      ...type.options(),
+      onError: (error) => log.warn(`${type.label}: LAN discovery: ${error.message}`, { ...fields, error }),
+    }),
+    log: (message) => {
+      const line = `${type.label}: ${message}`;
+      if (failure === null) {
+        log.info(line, fields);
+        return;
+      }
+      log.warn(line, { ...fields, error: failure.error });
+      failure = null;
+    },
+    start: async (announcement) => {
+      try {
+        return await type.start(announcement);
+      } catch (error) {
+        failure = { error };
+        throw error;
+      }
+    },
   });
 }
 

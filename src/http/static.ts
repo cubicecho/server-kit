@@ -1,6 +1,7 @@
 import { createReadStream, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
+import { consoleLogger, type Logger } from '../log/logger.ts';
 import { HTTP_DEFAULTS, type HttpSettings } from './defaults.ts';
 import { HttpStatus } from './status.ts';
 
@@ -55,8 +56,12 @@ function isFileAt(path: string): boolean {
 
 /** Where the static handler's one line goes. */
 export interface StaticLog {
-  /** Told that a file could not be read. */
-  log?: (message: string, error: unknown) => void;
+  /**
+   * Told that a file could not be read, as an `error`.
+   *
+   * @defaultValue `consoleLogger`
+   */
+  log?: Logger;
 }
 
 /**
@@ -64,7 +69,7 @@ export interface StaticLog {
  *
  * @param root - The directory holding the built app.
  * @param [overrides] - How long a browser keeps a hashed file, when not `HTTP_DEFAULTS.immutableCacheSeconds`, and
- *   where a file that could not be read is logged (`console.error` by default).
+ *   where a file that could not be read is logged (`consoleLogger` by default).
  * @returns The handler.
  *
  * @remarks
@@ -74,7 +79,7 @@ export function createStaticHandler(
   root: string,
   overrides: Partial<Pick<HttpSettings, 'immutableCacheSeconds'>> & StaticLog = {},
 ): StaticHandler {
-  const { log = console.error } = overrides;
+  const { log = consoleLogger } = overrides;
   const rootDir = resolve(root);
   const immutableCacheSeconds = overrides.immutableCacheSeconds ?? HTTP_DEFAULTS.immutableCacheSeconds;
   return (request, response) => {
@@ -120,7 +125,7 @@ export function createStaticHandler(
       file.pipe(response);
     });
     file.once('error', (error) => {
-      log('[static] could not read a file:', error);
+      log.error('[static] could not read a file', { error });
       if (response.headersSent) {
         response.destroy();
         return;

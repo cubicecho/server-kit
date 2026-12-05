@@ -17,6 +17,7 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 - `src/graphql/`: limits, coded errors, validation and logging for Yoga
 - `src/http/`: shutdown, health, the built app, the OIDC redirects, `HttpStatus` and OpenAI's error envelope
 - `src/lock/`: making one process the only one that uses a database. Needs no peer: the app makes the connection
+- `src/log/`: `Logger`, the one type every entry that logs takes as `log`, with `consoleLogger`, its default, and `fromPino`. Needs no peer: pino is matched by shape
 - `src/mcp/`: the options and the caller an MCP door over a generated schema shares. Needs the optional peer `@cubicecho/graphql-mcp`. Its mcp-host re-exports, and the questions, calls, JSON-RPC refusals and `server/discover` check for a stateless door, need the optional peer `@cubicecho/mcp-host`. Nothing here imports `@modelcontextprotocol/*`
 - `src/names/`: the name rule, as a zod schema. Needs the optional peer `zod`
 - `src/testing/`: checks an app's tests call. Only `index.ts` imports Vitest
@@ -31,7 +32,7 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 
 **Always**
 - One entry point per folder, in `exports`. An entry imports only its own peers.
-- No `process.env`, no `process.exit` (`stopOnSignals` is the one exception: exiting is what it is for), and no logging but through a `log` parameter. The app decides all three.
+- No `process.env`, no `process.exit` (`stopOnSignals` is the one exception: exiting is what it is for), and no logging but through a `log` parameter, a `Logger` from `src/log/` that defaults to `consoleLogger`. The app decides all three. Each line picks its level, and an error goes in `fields.error`, whole.
 - A failure an operator can fix is a `DatabaseBootError` whose message says how. It never holds a credential.
 - Nothing is changed on a server before it has been checked.
 - A defaults group is merged with `withDefaults`, never a bare spread, which copies an explicit `undefined` over the default. Units, SQLSTATE codes and the Postgres majors are named once, in `src/consts.ts`.

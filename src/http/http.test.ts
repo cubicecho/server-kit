@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import express from 'express';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Logger } from '../log/logger.ts';
+import { recordingLogger } from '../log/recorder.fixture.ts';
 import {
   checkHealth,
   createStaticHandler,
@@ -147,11 +149,13 @@ describe('createStaticHandler', () => {
 
   // Root reads any file, so there is nothing to refuse.
   it.skipIf(process.getuid?.() === 0)('answers 500 for a file it cannot read, and goes on serving', async () => {
-    const log = vi.fn();
+    const log = recordingLogger();
     const { port: logged } = await listen(createStaticHandler(root, { log }));
     chmodSync(join(root, 'locked.txt'), 0);
     expect((await call(logged, '/locked.txt')).status).toBe(500);
-    expect(log).toHaveBeenCalledWith('[static] could not read a file:', expect.any(Error));
+    expect(log.lines).toEqual([
+      { level: 'error', message: '[static] could not read a file', fields: { error: expect.any(Error) } },
+    ]);
     expect((await call(logged, '/app.css')).status).toBe(200);
   });
 });
@@ -159,10 +163,21 @@ describe('createStaticHandler', () => {
 describe('checkHealth', () => {
   it('reports the version, and never why it is not ok', async () => {
     expect(await checkHealth({ execute: async () => [] }, '1.2.3')).toEqual({ ok: true, version: '1.2.3' });
-    const log = vi.fn();
-    const down = { execute: () => Promise.reject(new Error('connect ECONNREFUSED 10.0.0.5:5432')) };
+    const log = recordingLogger();
+    const refused = new Error('connect ECONNREFUSED 10.0.0.5:5432');
+    const down = { execute: () => Promise.reject(refused) };
     expect(await checkHealth(down, '1.2.3', log)).toEqual({ ok: false, version: '1.2.3' });
-    expect(log.mock.calls.flat().map(String).join()).toContain('ECONNREFUSED');
+    expect(log.lines).toEqual([
+      { level: 'error', message: '[health] Postgres did not answer', fields: { error: refused } },
+    ]);
+  });
+
+  it('logs to the console when given no log', async () => {
+    const print = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const refused = new Error('connect ECONNREFUSED 10.0.0.5:5432');
+    await checkHealth({ execute: () => Promise.reject(refused) }, '1.2.3');
+    expect(print).toHaveBeenCalledWith('[health] Postgres did not answer', refused);
+    print.mockRestore();
   });
 });
 
@@ -217,16 +232,20 @@ describe('drain', () => {
 });
 
 describe('stopOnSignals, in a real process', () => {
+  /** A logger, as source, that prints each line's level, message and fields, with an error as its message. */
+  const LEVELLED = `Object.fromEntries(['info', 'warn', 'error'].map((level) => [level, (message, fields) =>
+    console.log(level, message, fields === undefined ? '' : JSON.stringify({ ...fields, ...(fields.error && { error: fields.error.message }) }))]))`;
+
   /**
    * Runs a server that stops on signals, in a process of its own.
    *
    * @param after - The source of its `after` step.
    * @param signals - What it is sent, 100 ms apart.
-   * @param [log] - The source of its `log`. Its lines go to stdout with the markers, since stdout and stderr arrive in
-   *   no fixed order.
+   * @param [log] - The source of its `log`. Its lines go to stdout with the markers, each after its level, since stdout
+   *   and stderr arrive in no fixed order.
    * @returns Its exit code, and stdout and stderr together.
    */
-  async function run(after: string, signals: NodeJS.Signals[], log = '(line) => console.log(line)') {
+  async function run(after: string, signals: NodeJS.Signals[], log = LEVELLED) {
     const source = `
       import { createServer } from 'node:http';
       import { stopOnSignals } from ${JSON.stringify(resolve(import.meta.dirname, 'shutdown.ts'))};
@@ -258,17 +277,23 @@ describe('stopOnSignals, in a real process', () => {
   it('drains, closes in order, and exits 0', async () => {
     const { code, output } = await run("() => console.log('after')", ['SIGTERM']);
     expect(code).toBe(0);
-    expect(output.replace(/\s+/g, ' ')).toContain('SIGTERM: draining before after [server] stopped');
+    expect(output.replace(/\s+/g, ' ')).toContain(
+      'info [server] SIGTERM: draining {"signal":"SIGTERM"} before after info [server] stopped',
+    );
   });
 
-  it('logs through log when given one', async () => {
-    const { output } = await run('() => undefined', ['SIGTERM'], "(line) => console.log('mine', line)");
-    expect(output).toContain('mine [server] stopped');
+  it('logs to the console when given no log', async () => {
+    const { output } = await run('() => undefined', ['SIGTERM'], 'undefined');
+    expect(output).toContain('[server] stopped');
   });
 
   it('exits 1 when closing fails, hangs, or a second signal comes', async () => {
-    expect((await run("() => { throw new Error('no') }", ['SIGTERM'])).code).toBe(1);
-    expect((await run('() => new Promise(() => setInterval(() => {}, 1000))', ['SIGINT'])).code).toBe(1);
+    const failed = await run("() => { throw new Error('no') }", ['SIGTERM']);
+    expect(failed.code).toBe(1);
+    expect(failed.output).toContain('error [server] shutdown failed {"error":"no"}');
+    const hung = await run('() => new Promise(() => setInterval(() => {}, 1000))', ['SIGINT']);
+    expect(hung.code).toBe(1);
+    expect(hung.output).toContain('warn [server] shutdown took too long, exiting {"deadlineSeconds":1}');
     expect((await run('() => new Promise(() => setInterval(() => {}, 1000))', ['SIGTERM', 'SIGTERM'])).code).toBe(1);
   });
 });
@@ -284,7 +309,7 @@ describe('mountAuthRedirects', () => {
    * @param [log] - Told why a sign-in failed.
    * @returns The port.
    */
-  async function mount(handler: (request: Request) => Promise<Response>, log?: (line: string, error: unknown) => void) {
+  async function mount(handler: (request: Request) => Promise<Response>, log?: Logger) {
     const app = express();
     mountAuthRedirects(app, { auth: { handler }, serverUrl: SERVER, appUrl: APP, paths: { login: '/sign-in' }, log });
     app.use((_req, res) => {
@@ -315,11 +340,13 @@ describe('mountAuthRedirects', () => {
   });
 
   it('sends a failure to the login page, and mounts nothing else of better-auth', async () => {
-    const log = vi.fn();
+    const log = recordingLogger();
     const port = await mount(async () => new Response('no', { status: 500 }), log);
     const answer = await call(port, '/api/auth/sso/callback/oidc');
     expect(answer.headers.location).toBe(`${APP}/sign-in?error=sign_in_failed`);
-    expect(log).toHaveBeenCalled();
+    expect(log.lines).toEqual([
+      { level: 'error', message: '[auth] OIDC sign_in_failed', fields: { error: expect.anything() } },
+    ]);
     expect((await call(port, '/api/auth/get-session')).body).toBe('the app');
   });
 });

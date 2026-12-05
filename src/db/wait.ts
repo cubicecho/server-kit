@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { type SQL, sql } from 'drizzle-orm';
 import { SqlState } from '../consts.ts';
+import { consoleLogger, type Logger } from '../log/logger.ts';
 import { withDefaults } from '../settings.ts';
 import { DATABASE_DEFAULTS, type DatabaseSettings } from './defaults.ts';
 import { errorCode } from './errors.ts';
@@ -36,14 +37,14 @@ export function isStillStarting(error: unknown): boolean {
  *
  * @param db - Drizzle client.
  * @param [overrides] - Settings that differ from `DATABASE_DEFAULTS`.
- * @param [log] - Called before each retry.
+ * @param [log] - Warned before each retry.
  * @returns Resolves once connected.
  * @throws A failure that waiting will not cure at once, or the last one when the time is up.
  */
 export async function waitForDatabase(
   db: Queryable,
   overrides: Partial<DatabaseSettings> = {},
-  log: (message: string) => void = console.warn,
+  log: Logger = consoleLogger,
 ): Promise<void> {
   const settings = withDefaults(DATABASE_DEFAULTS, overrides);
   const deadline = Date.now() + settings.connectTimeoutMs;
@@ -58,7 +59,8 @@ export async function waitForDatabase(
       if (shouldGiveUp) {
         throw error;
       }
-      log(`[db] Postgres is not answering yet (${errorCode(error)}), retrying in ${delay} ms`);
+      const code = errorCode(error);
+      log.warn(`[db] Postgres is not answering yet (${code}), retrying in ${delay} ms`, { code, delayMs: delay });
       await sleep(delay);
     }
   }

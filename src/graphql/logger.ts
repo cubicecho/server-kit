@@ -1,5 +1,6 @@
 import { GraphQLError } from 'graphql';
-import { Logger } from 'graphql-yoga';
+import { Logger as YogaLogger } from 'graphql-yoga';
+import { consoleLogger, type LogFields, type Logger } from '../log/logger.ts';
 
 const TAG = '[graphql]';
 /** A line of a stack that names a place in the code. */
@@ -56,7 +57,7 @@ class Carrier {
  * @param logger - The logger, changed in place.
  * @returns The same logger.
  */
-function keepErrors(logger: Logger): Logger {
+function keepErrors(logger: YogaLogger): YogaLogger {
   const { error, child } = logger;
   logger.error = (...args: unknown[]) => {
     const [first, ...rest] = args;
@@ -181,42 +182,66 @@ function rootCause(error: GraphQLError): unknown {
 }
 
 /**
- * Picks what to print for a logged error. A masked one prints its path and its cause, which carries the real stack.
+ * Picks the fields for a logged error. A masked one gives its path and its cause, which carries the real stack.
  *
  * @param error - What was logged.
- * @returns The values to print.
+ * @returns The fields: `error`, and `path` for a masked error.
  */
-function describe(error: unknown): unknown[] {
+function describe(error: unknown): LogFields {
   if (error === undefined) {
-    return [];
+    return {};
   }
   const isMasked = error instanceof GraphQLError && error.originalError !== undefined;
-  return isMasked ? [error.path?.join('.') ?? '', printable(rootCause(error))] : [printable(error)];
+  if (isMasked === false) {
+    return { error: printable(error) };
+  }
+  const path = error.path?.join('.');
+  return { ...(path === undefined ? {} : { path }), error: printable(rootCause(error)) };
 }
 
 /**
- * Yoga's logger with the `[graphql]` tag: warnings and errors, each with its request's id.
+ * Says whether a value is worth a place in a line.
+ *
+ * @param value - The value.
+ * @returns false for nothing and the empty string.
+ */
+function isPresent(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== '';
+}
+
+/**
+ * Builds Yoga's logger on the app's `Logger`: warnings and errors, each with the `[graphql]` tag and its request's id.
+ *
+ * @param [log] - Where the lines go. Each has `requestId`, and a failure has `error` and, when masked, `path`.
+ * @returns The logger, for Yoga's `logging`.
  *
  * @remarks
  * The level is fixed, so `LOG_LEVEL` and `DEBUG` in the environment cannot turn on lines that describe requests.
- * An attribute that is not named here is never printed, since operation variables carry sign-in tokens, and a failed
- * query is printed without its parameters.
+ * An attribute that is not named here is never passed on, since operation variables carry sign-in tokens, and a failed
+ * query is described without its parameters.
  */
-export const graphqlLogger = keepErrors(
-  new Logger({
-    level: 'warn',
-    writers: [
-      {
-        write: (level, attributes, message) => {
-          const { err, requestId }: LineAttributes = Array.isArray(attributes) ? {} : (attributes ?? {});
-          const parts = [TAG, requestId, message].filter((part) => part !== undefined && part !== null && part !== '');
-          const print = level === 'error' ? console.error : console.warn;
-          print(...parts, ...describe(err));
+export function graphqlLogger(log: Logger = consoleLogger): YogaLogger {
+  return keepErrors(
+    new YogaLogger({
+      level: 'warn',
+      writers: [
+        {
+          write: (level, attributes, message) => {
+            const { err, requestId }: LineAttributes = Array.isArray(attributes) ? {} : (attributes ?? {});
+            const said = isPresent(message) ? message : err === undefined ? undefined : 'an operation failed';
+            const line = [TAG, said].filter(isPresent).join(' ');
+            const fields: LogFields = { ...(isPresent(requestId) ? { requestId } : {}), ...describe(err) };
+            if (level === 'error') {
+              log.error(line, fields);
+              return;
+            }
+            log.warn(line, fields);
+          },
         },
-      },
-    ],
-  }),
-);
+      ],
+    }),
+  );
+}
 
 /** Yoga's `requestId` option: each request gets an id of ours, never one the caller chose. */
 export const REQUEST_ID = Object.freeze({ trustHeader: false });

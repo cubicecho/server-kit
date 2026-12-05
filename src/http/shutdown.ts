@@ -1,5 +1,6 @@
 import type { Server } from 'node:http';
 import { MS_PER_SECOND } from '../consts.ts';
+import { consoleLogger, type Logger } from '../log/logger.ts';
 import { withDefaults } from '../settings.ts';
 import { HTTP_DEFAULTS, type HttpSettings } from './defaults.ts';
 
@@ -15,11 +16,11 @@ export interface ShutdownSteps {
   /** Closes what requests were using (MCP sessions, the pool). Runs once the server has drained. */
   after?: () => unknown;
   /**
-   * Told what the shutdown is doing, and why it failed.
+   * Told what the shutdown is doing (`info`), that it ran out of time (`warn`), and why it failed (`error`).
    *
-   * @defaultValue `console.warn`
+   * @defaultValue `consoleLogger`
    */
-  log?: (message: string, error?: unknown) => void;
+  log?: Logger;
 }
 
 /**
@@ -65,7 +66,7 @@ export function drain(server: Server, drainSeconds: number, cutOff?: () => unkno
  */
 export function stopOnSignals(
   server: Server,
-  { before, cutOff, after, log = console.warn }: ShutdownSteps = {},
+  { before, cutOff, after, log = consoleLogger }: ShutdownSteps = {},
   overrides: Partial<Pick<HttpSettings, 'drainSeconds' | 'shutdownDeadlineSeconds'>> = {},
 ): void {
   const { drainSeconds, shutdownDeadlineSeconds } = withDefaults(HTTP_DEFAULTS, overrides);
@@ -76,9 +77,9 @@ export function stopOnSignals(
       process.exit(1);
     }
     isStopping = true;
-    log(`[server] ${signal}: draining`);
+    log.info(`[server] ${signal}: draining`, { signal });
     setTimeout(() => {
-      log('[server] shutdown took too long, exiting');
+      log.warn('[server] shutdown took too long, exiting', { deadlineSeconds: shutdownDeadlineSeconds });
       process.exit(1);
     }, shutdownDeadlineSeconds * MS_PER_SECOND).unref();
     try {
@@ -86,10 +87,10 @@ export function stopOnSignals(
       await drain(server, drainSeconds, cutOff);
       await after?.();
     } catch (error) {
-      log('[server] shutdown failed:', error);
+      log.error('[server] shutdown failed', { error });
       process.exit(1);
     }
-    log('[server] stopped');
+    log.info('[server] stopped');
     process.exit(0);
   };
 

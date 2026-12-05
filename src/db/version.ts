@@ -1,5 +1,6 @@
 import { inArray, type SQL, sql } from 'drizzle-orm';
 import { MIN_POSTGRES_MAJOR, TESTED_POSTGRES_MAJOR } from '../consts.ts';
+import { consoleLogger, type Logger } from '../log/logger.ts';
 import { DatabaseBootError } from './errors.ts';
 import type { Queryable } from './wait.ts';
 
@@ -37,14 +38,14 @@ async function rowsOf(db: Queryable, query: SQL): Promise<Record<string, unknown
  *
  * @param db - Drizzle client.
  * @param [needs] - What the app needs besides the minimum version.
- * @param [log] - Called with a warning when the server is newer than the app is tested on.
+ * @param [log] - Warned when the server is newer than the app is tested on.
  * @returns Resolves once the server is known to be good enough.
  * @throws {@link DatabaseBootError} If its version can't be read, it is too old, or it lacks an extension.
  */
 export async function requirePostgres(
   db: Queryable,
   { extensions = [], testedMajor = TESTED_POSTGRES_MAJOR }: PostgresNeeds = {},
-  log: (message: string) => void = console.warn,
+  log: Logger = consoleLogger,
 ): Promise<void> {
   const [server] = await rowsOf(
     db,
@@ -64,7 +65,10 @@ export async function requirePostgres(
     );
   }
   if (major > testedMajor) {
-    log(`[db] Postgres ${server?.name} is newer than ${testedMajor}, which this version is tested on`);
+    log.warn(`[db] Postgres ${server?.name} is newer than ${testedMajor}, which this version is tested on`, {
+      version: server?.name,
+      testedMajor,
+    });
   }
   await requireExtensions(db, extensions);
 }

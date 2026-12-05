@@ -4,6 +4,7 @@ import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { recordingLogger } from '../log/recorder.fixture.ts';
 import { createDatabase, maintenanceTarget } from './create.ts';
 import { coded } from './errors.fixture.ts';
 import { DatabaseBootError } from './errors.ts';
@@ -127,12 +128,18 @@ describe('requirePostgres', () => {
   });
 
   it('warns on a server newer than the app is tested on', async () => {
-    const log = vi.fn();
+    const log = recordingLogger();
     await requirePostgres(server(190_000), {}, log);
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('newer than 18'));
-    log.mockClear();
+    expect(log.lines).toEqual([
+      {
+        level: 'warn',
+        message: expect.stringContaining('newer than 18'),
+        fields: { version: expect.any(String), testedMajor: 18 },
+      },
+    ]);
+    log.lines.length = 0;
     await requirePostgres(server(190_000), { testedMajor: 19 }, log);
-    expect(log).not.toHaveBeenCalled();
+    expect(log.lines).toEqual([]);
   });
 
   describe('on PGlite', () => {
@@ -155,16 +162,20 @@ describe('prepareDatabase', () => {
   it('creates a missing database, says so, then goes on', async () => {
     const db = server(180_000, { failures: [new Error('Failed query', { cause: coded('3D000') })] });
     const { client, open } = admin();
-    const log = vi.fn();
+    const log = recordingLogger();
     await prepareDatabase(db, { url: URL, isProduction: false, ...FAST, log, open });
     expect(client.unsafe).toHaveBeenCalledWith('create database "app"');
-    expect(log).toHaveBeenCalledWith('[db] created database "app"');
+    expect(log.lines).toContainEqual({
+      level: 'info',
+      message: '[db] created database "app"',
+      fields: { database: 'app' },
+    });
   });
 
   it('creates nothing on a server that is too old', async () => {
     const db = server(170_000, { failures: [coded('3D000')] });
     const { client, open } = admin(undefined, 170_000);
-    const attempt = prepareDatabase(db, { url: URL, isProduction: false, ...FAST, log: () => {}, open });
+    const attempt = prepareDatabase(db, { url: URL, isProduction: false, ...FAST, log: recordingLogger(), open });
     await expect(attempt).rejects.toThrow(/too old/);
     expect(client.unsafe).not.toHaveBeenCalledWith(expect.stringContaining('create database'));
     expect(client.end).toHaveBeenCalled();
@@ -173,7 +184,7 @@ describe('prepareDatabase', () => {
   it('says where it looked when nothing answers, and never the password', async () => {
     const refused = () => coded('ECONNREFUSED');
     const db = server(180_000, { failures: Array.from({ length: 1000 }, refused) });
-    const attempt = prepareDatabase(db, { url: URL, isProduction: false, ...FAST, log: () => {} });
+    const attempt = prepareDatabase(db, { url: URL, isProduction: false, ...FAST, log: recordingLogger() });
     await expect(attempt).rejects.toThrow(DatabaseBootError);
     await expect(attempt).rejects.toThrow(/db\.lan:5438 \(ECONNREFUSED\)/);
     await expect(attempt).rejects.not.toThrow(/secret/);
@@ -181,7 +192,13 @@ describe('prepareDatabase', () => {
 
   it('leaves the defaults alone for settings passed as undefined', async () => {
     const db = server(180_000, { failures: [coded('ECONNREFUSED')] });
-    await prepareDatabase(db, { url: URL, isProduction: false, ...FAST, retryBackoffFactor: undefined, log: () => {} });
+    await prepareDatabase(db, {
+      url: URL,
+      isProduction: false,
+      ...FAST,
+      retryBackoffFactor: undefined,
+      log: recordingLogger(),
+    });
     expect(db.execute).toHaveBeenCalledTimes(3);
   });
 });
@@ -191,10 +208,12 @@ describe.skipIf(SERVER === '')('on a real server', () => {
     const url = SERVER.replace(/\/[^/]*$/, `/kit_test_${process.pid}`);
     const client = postgres(url, { max: 1 });
     const db = drizzle({ client });
-    const log = vi.fn();
+    const log = recordingLogger();
     try {
       await prepareDatabase(db, { url, isProduction: false, log });
-      expect(log).toHaveBeenCalledWith(expect.stringContaining('created database'));
+      expect(log.lines).toContainEqual(
+        expect.objectContaining({ level: 'info', message: expect.stringContaining('created database') }),
+      );
       expect(await db.execute(sql`select uuidv7() as id`)).toHaveLength(1);
       await prepareDatabase(db, { url, isProduction: false, log });
       await expect(
@@ -215,9 +234,9 @@ describe.skipIf(OLD_SERVER === '')('on a real server that is too old', () => {
     const client = postgres(url, { max: 1 });
     const maintenance = postgres(OLD_SERVER, { max: 1 });
     try {
-      await expect(prepareDatabase(drizzle({ client }), { url, isProduction: false, log: () => {} })).rejects.toThrow(
-        /too old/,
-      );
+      await expect(
+        prepareDatabase(drizzle({ client }), { url, isProduction: false, log: recordingLogger() }),
+      ).rejects.toThrow(/too old/);
       const made = await maintenance`select 1 from pg_database where datname = ${`kit_test_${process.pid}`}`;
       expect(made).toHaveLength(0);
     } finally {
