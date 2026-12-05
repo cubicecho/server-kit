@@ -7,6 +7,7 @@
 // 2. A file over CONTENTS_AFTER lines opens with a contents list linking each of its `##` headings.
 // 3. Every relative link between the skill's files, and from the pointer in
 //    `.claude/skills/cubicecho-server-kit/SKILL.md`, names a file that exists and a heading that is in it.
+// 4. The "Versions" table in `SKILL.md` has a row for every peer in `package.json`, in the same range.
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -23,6 +24,7 @@ const CONTENTS_AFTER = 300;
 /** How far into a file its contents list has to start, in lines. */
 const CONTENTS_WITHIN = 12;
 const SECTION_LEVEL = 2;
+const VERSIONS_HEADING = '## Versions';
 
 /** GitHub's heading anchor: lower case, punctuation dropped, spaces to hyphens. */
 const slug = (heading) =>
@@ -127,6 +129,62 @@ for (const file of [...files, POINTER]) {
   }
 }
 
+/** A range's alternatives, each with every version padded to three parts: `^4 || 16` to `^4.0.0`, `16.0.0`. */
+function normalRange(range) {
+  const pad = (comparator) => {
+    const match = comparator.match(/^([~^]|[<>]=?|=)?(\d+)(?:\.(\d+))?(?:\.(\d+))?(-[\w.]+)?$/);
+    if (match === null) {
+      return comparator;
+    }
+    const [, op = '', major, minor = '0', patch = '0', pre = ''] = match;
+    return `${op}${major}.${minor}.${patch}${pre}`;
+  };
+  return range
+    .split(/\s*\|\|\s*|\s+or\s+/)
+    .map((alternative) => alternative.trim().split(/\s+/).map(pad).join(' '))
+    .sort()
+    .join(' || ');
+}
+
+/** The packages and range of each row of the Versions table. A cell's prose after `(` or `,` is not the range. */
+function versionRows(text) {
+  const lines = text.split('\n');
+  const start = lines.indexOf(VERSIONS_HEADING);
+  if (start === -1) {
+    return undefined;
+  }
+  const end = lines.findIndex((line, index) => index > start && line.startsWith('## '));
+  return lines
+    .slice(start, end === -1 ? undefined : end)
+    .filter((line) => line.startsWith('|'))
+    .slice(2)
+    .map((line) => {
+      const [packages, version] = line.split('|').slice(1, -1);
+      const names = [...packages.split(' (')[0].matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+      const range = version.replace(/`/g, '').split(/ \(|,/)[0].trim();
+      return { names, range };
+    });
+}
+
+const SKILL = join(SKILL_DIR, 'SKILL.md');
+const rows = versionRows(readFileSync(SKILL, 'utf8'));
+const { peerDependencies = {} } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+if (rows === undefined) {
+  problems.push(`skill/SKILL.md has no "${VERSIONS_HEADING}" section.`);
+} else {
+  const listed = new Map(rows.flatMap(({ names, range }) => names.map((name) => [name, range])));
+  for (const [name, peer] of Object.entries(peerDependencies)) {
+    const range = listed.get(name);
+    if (range === undefined) {
+      problems.push(`skill/SKILL.md's Versions table has no row for the peer ${name} (${peer}).`);
+    } else if (normalRange(range) !== normalRange(peer)) {
+      problems.push(
+        `skill/SKILL.md's Versions table gives ${name} ${range}, and package.json's peer range is ${peer}.`,
+      );
+    }
+  }
+}
+
 if (problems.length > 0) {
   console.error("The skill's files are out of shape:\n");
   for (const problem of problems) {
@@ -134,4 +192,6 @@ if (problems.length > 0) {
   }
   process.exit(1);
 }
-console.log(`${files.length} skill files: each within ${LIMIT_KB} KB, each link resolves.`);
+console.log(
+  `${files.length} skill files: each within ${LIMIT_KB} KB, each link resolves, the Versions table matches the peers.`,
+);
