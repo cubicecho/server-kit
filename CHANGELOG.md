@@ -1,3 +1,11 @@
+## [0.20.1](https://github.com/cubicecho/server-kit/compare/v0.20.0...v0.20.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **mcp:** load the entry without @cubicecho/graphql-mcp ([aff75cb](https://github.com/cubicecho/server-kit/commit/aff75cbe709197ff48eafd29d99d0e9de0a4e003)), closes [#55](https://github.com/cubicecho/server-kit/issues/55)
+* **skill:** match the Versions table to the peer ranges, and check it ([1cccc65](https://github.com/cubicecho/server-kit/commit/1cccc6518dbdefe76ee27ba924bd6b58e71f0302)), closes [#56](https://github.com/cubicecho/server-kit/issues/56)
+
 # [0.20.0](https://github.com/cubicecho/server-kit/compare/v0.19.0...v0.20.0) (2026-12-04)
 
 
