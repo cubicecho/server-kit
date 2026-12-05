@@ -5,7 +5,8 @@ How a server's `index.ts`, its db client and `createApp` are wired from `/db`, `
 **Contents:** [The db client](#the-db-client) · [index.ts: boot only](#indexts-boot-only) ·
 [http/app.ts: build the app, don't run it](#httpappts-build-the-app-dont-run-it) ·
 [graphql/handler.ts](#graphqlhandlerts) · [Shutdown](#shutdown) · [One process per database](#one-process-per-database) ·
-[Health and static files](#health-and-static-files) · [In a service](#in-a-service)
+[Health and static files](#health-and-static-files) · [DNS-rebinding guards](#dns-rebinding-guards) ·
+[In a service](#in-a-service)
 
 Paths are an app's (`server/src/`, and a `db` workspace). A service is one package with the same folders under `server/`; the `cubicecho-backend` skill's app.md and service.md have the layouts.
 
@@ -269,6 +270,30 @@ const releaseLock = await holdPostgresLock(session, {
 - **It answers every path**, so `/healthz`, `/mcp` and `mountAuthRedirects` are mounted before it.
 - **A status sent by hand is an `HttpStatus` member.** One the kit lacks is added to the kit, never to the server (defaults.md).
 - **A door that speaks OpenAI's API answers its own failures in OpenAI's envelope**: `res.status(failure.status).json(openAiErrorBody(failure, message, param))`. The failures every such door has are `ModelFailure`; a server spreads them into its own object beside the ones only it has (a run cancelled, a worker offline), each an `OpenAiFailure`. The kit's page is `_agents/docs/06-http.md`.
+
+## DNS-rebinding guards
+
+A page on another site can point a name of its own at this machine and have the browser talk to a server on the LAN or on loopback as if it were that site. Two guards in `/http` stop it, mounted in front of each door a browser should not reach from elsewhere (`/graphql`, `/mcp`, `/v1`), before the door's own auth:
+
+```ts
+import { createHostMiddleware, createOriginMiddleware, HttpStatus, OpenAiErrorType, openAiErrorBody } from '@cubicecho/server-kit/http';
+
+// Read on every request, so a change in settings takes effect without a restart.
+const allowedOrigins = () => settings().allowedOrigins;
+const ownNames = () => [names.host, `${names.host}.local`, serverUrl(), appUrl(), ...allowedOrigins()];
+app.use(['/graphql', '/mcp'], createHostMiddleware(ownNames), createOriginMiddleware(allowedOrigins));
+// A door with its own envelope passes its own refusal.
+const refused = { status: HttpStatus.Forbidden, type: OpenAiErrorType.Permission, code: 'forbidden' };
+app.use('/v1', createOriginMiddleware(allowedOrigins, (res, message) => {
+  res.status(refused.status).json(openAiErrorBody(refused, message));
+}));
+```
+
+- **`createOriginMiddleware`** passes no `Origin` (native clients send none), a loopback one on any port, or one in the allowlist. A rebound request carries the attacker's origin.
+- **`createHostMiddleware`** passes a `Host` that is loopback, an address of one of the machine's interfaces, or one of the server's names. The port is never compared. A rebound request carries the attacker's name as `Host`, and the browser treats the answer as same-origin, so this is the guard that holds when a browser sends no `Origin` (a plain `GET`).
+- **The names are the app's to list.** An entry is a host name or a URL whose host counts, so the server URL, the app URL and the allowed origins go in as they are. `discoveryNames().host` is the machine's own name; add `<host>.local` when the server announces over mDNS, and any LAN name operators use (`framework.lan`). A name left out is a 403 `Host "framework.lan" is not allowed`, fixed in settings.
+- Both refuse with a 403 whose default body is `{ error, code: 'FORBIDDEN' }` (`sendForbidden`). `reject(res, message)` writes it in the door's own envelope instead.
+- They are building blocks with no mode of their own: which doors get which guard, and when the host guard runs, is the server's (and the auth modes', #52) to decide.
 
 ## In a service
 

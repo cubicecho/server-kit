@@ -1,5 +1,15 @@
 export { type AuthRedirectOptions, mountAuthRedirects, oidcRedirectUri, oidcSignInUrl } from './auth-redirects.ts';
 export { HTTP_DEFAULTS, type HttpSettings } from './defaults.ts';
+export {
+  createHostMiddleware,
+  createOriginMiddleware,
+  type GuardRefusal,
+  hostOf,
+  isLocalAddress,
+  isLoopbackHost,
+  isLoopbackOrigin,
+  sendForbidden,
+} from './guards.ts';
 export { toHeaders } from './headers.ts';
 export { checkHealth, type Health } from './health.ts';
 export {
