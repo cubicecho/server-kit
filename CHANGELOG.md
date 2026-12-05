@@ -1,3 +1,10 @@
+# [0.23.0](https://github.com/cubicecho/server-kit/compare/v0.22.0...v0.23.0) (2026-12-05)
+
+
+### Features
+
+* serve RFC 9728 protected-resource metadata and point 401s at it ([2cf9352](https://github.com/cubicecho/server-kit/commit/2cf9352a53ebe5de2a18c0ab25e936c0e19dbfee)), closes [#54](https://github.com/cubicecho/server-kit/issues/54)
+
 # [0.22.0](https://github.com/cubicecho/server-kit/compare/v0.21.0...v0.22.0) (2026-12-05)
 
 
