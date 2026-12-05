@@ -5,6 +5,7 @@ import {
   type RequestId,
 } from '@cubicecho/mcp-host';
 import type { Response } from 'express';
+import { type BearerChallenge, bearerChallenge } from '../http/protected-resource.ts';
 import type { HttpStatus } from '../http/status.ts';
 
 /** JSON-RPC's code for a request the server refuses before reading it, as the MCP SDK's own examples use. */
@@ -17,8 +18,18 @@ export const JSON_RPC_REFUSED = -32_000;
  * @param response - The answer.
  * @param status - The HTTP status.
  * @param message - What the client is told.
+ * @param [challenge] - For a 401 (or a 403 for scope): sent as `WWW-Authenticate: Bearer resource_metadata="…"`, which
+ *   an MCP client starts OAuth discovery from. Leave it out where the server serves no metadata.
  */
-export function refuseJsonRpc(response: Response, status: HttpStatus, message: string): void {
+export function refuseJsonRpc(
+  response: Response,
+  status: HttpStatus,
+  message: string,
+  challenge?: BearerChallenge,
+): void {
+  if (challenge !== undefined) {
+    response.set('WWW-Authenticate', bearerChallenge(challenge));
+  }
   response.status(status).json({ jsonrpc: '2.0', error: { code: JSON_RPC_REFUSED, message }, id: null });
 }
 
