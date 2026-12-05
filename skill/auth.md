@@ -23,7 +23,7 @@ OIDC sign-in and pairing build on this file and are in sso.md. Reference impleme
 | Roles | A service has `admin` and `user`; an app has one admin flag (sso.md) |
 | Local run modes | None of this. A bin or a daemon trusts the OS user (the `cubicecho-backend` skill's service.md) |
 | API surface | better-auth's endpoints served as GraphQL by `@cubicecho/graphql-better-auth`. Its REST routes are not mounted |
-| Machine callers | `@better-auth/api-key` keys sent as `x-api-key` (standard in services) |
+| Machine callers | `@better-auth/api-key` keys sent as `Authorization: Bearer <prefix>…`, with a prefix per server (`notes_`). `x-api-key` is never read |
 | Brute force | The kit's `throttle`, first in every sign-in operation. better-auth's limiter only runs on its REST router |
 
 Why no passwords: a self-hosted server has no one to run password resets, and a password is one more secret to leak. A link proves the inbox, and a provider proves the account.
@@ -315,7 +315,7 @@ export function createContextFactory({ db, auth, pubsub, limiter }: ContextDeps)
 }
 ```
 
-Resolvers call `requireAuth(ctx)` (graphql.md), never read `ctx.userId` directly, and never take a user id from an argument. In a service, `x-api-key` is read first, then the session, and the context carries `caller` (`CALLER_USER` or `CALLER_AGENT`), `role` and `keyId` (the `cubicecho-backend` skill's service.md, "Identity").
+Resolvers call `requireAuth(ctx)` (graphql.md), never read `ctx.userId` directly, and never take a user id from an argument. In a service, a Bearer value with the server's prefix (`bearerApiKey`) is read as a key first, then any other Bearer value as a session, and the context carries `caller` (`CALLER_USER` or `CALLER_AGENT`), `role` and `keyId` (the `cubicecho-backend` skill's service.md, "Identity").
 
 ## API keys
 
@@ -329,7 +329,10 @@ const created = await ctx.auth.api.createApiKey({
 return created.key;
 ```
 
-- Add `apiKey({ enableMetadata: true })` beside `...signInPlugins(...)`, and `apikey: apikeys` to the preset's `tables`. Keep it on `storage: 'database'`.
+- Add `apiKey({ ...apiKeyOptions({ prefix: API_KEY_PREFIX }), enableMetadata: true })` beside `...signInPlugins(...)`, and `apikey: apikeys` to the preset's `tables`. Keep it on `storage: 'database'`. `API_KEY_PREFIX` is the server's own name and an underscore (`notes_`, `engrafo_`), named once in its defaults: it tells its keys from session tokens and from other servers' keys.
+- **Keys arrive as `Authorization: Bearer <prefix>…`**, the header sessions use. `apiKeyOptions` sets `defaultPrefix` and a `customAPIKeyGetter` that reads the Bearer value only when it carries the prefix, so a session token still reaches the `bearer` plugin. The context reads the key with `bearerApiKey(headers, API_KEY_PREFIX)` and checks it with `auth.api.verifyApiKey`. `x-api-key` is not read anywhere.
+- **A key without the prefix is refused**: one minted before the prefix, or another server's, signs nobody in. When neither a session nor a key came of a request, answer `UNAUTHENTICATED` with `bearerRefusal(headers, API_KEY_PREFIX)` as the message when it gives one: it tells the operator to mint a new key.
+- better-auth calls the getter only with `enableSessionForAPIKeys: true`, which makes a key a session to `getSession` and every better-auth endpoint. Turn it on only if the server wants that, and then make every session-only operation (key management, device links, sign-in changes) refuse when `bearerApiKey(headers, API_KEY_PREFIX)` is not null. Off, the getter is unused and the context's `bearerApiKey` read is the only one.
 - Key management is a hand-written mutation, not a served endpoint, and is allowed **only from a session**, so a leaked key can't mint its successor.
 - **A key belongs to a person.** List, rename and revoke are Drizzle reads and deletes on `apikeys` scoped by `referenceId`; someone else's key is `NOT_FOUND`, and a service's admin may see all. Deleting the row revokes it.
 - **A key has no admin rights, even an admin's.** An admin operation an agent needs is a named scope an admin grants.
@@ -355,5 +358,12 @@ The preset's own tests cover ids, hashed links and the absence of passwords. A s
 ## Bringing older auth up to this
 
 One commit each: sessions to Postgres (drop `secondaryStorage`), then `authPreset` and `signInPlugins`, then endpoints.ts replacing hand-written `signIn`/`verifyMagicLink` mutations (the client's operations renamed in the same commit), then `throttle`, then setup, device links and recovery, then dropping `emailAndPassword` once links or a provider are in place.
+
+**API keys move to `Authorization: Bearer` with a prefix** (the kit release that added `apiKeyOptions`; breaking for every key holder, with no window where `x-api-key` still works):
+
+1. Pick the prefix: the server's name in lowercase and an underscore (`notes_`), never one another server uses. Keep the one it already mints with, if any, so its keys go on working.
+2. Spread `apiKeyOptions({ prefix })` into `apiKey(...)`, read keys with `bearerApiKey` on `/graphql` and `/mcp` alike, and delete every read of `x-api-key`. Refuse with `bearerRefusal`'s message.
+3. Keys minted without the prefix stop working. Say so in the release notes: each holder mints a new key (Settings → API keys) and revokes the old one.
+4. Clients change their config from `x-api-key: <key>` to `Authorization: Bearer <prefix>…`, e.g. `claude mcp add --transport http notes https://notes.example.com/mcp --header "Authorization: Bearer notes_…"`. Update every snippet the app shows for copying.
 
 **`SECURE_LOCAL_NET` and `EXPOSE_MAGIC_LINK` are gone.** The first made an address the whole credential; the second handed a link to whoever asked. A server that still reads them drops both in the release that adds setup, device links and recovery (breaking: someone with no provider or SMTP needs the recovery command), and preflight warns while either is set. Hand-written pairing moves as sso.md says.

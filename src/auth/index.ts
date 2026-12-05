@@ -1,4 +1,12 @@
 export {
+  API_KEY_PREFIX_PATTERN,
+  type ApiKeyGetterContext,
+  type ApiKeyPrefixOptions,
+  apiKeyOptions,
+  bearerApiKey,
+  bearerRefusal,
+} from './api-keys.ts';
+export {
   AUTH_DEFAULTS,
   AUTH_PATHS,
   type AuthPaths,

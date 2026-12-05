@@ -5,10 +5,11 @@
 - [Setting up a new instance](#setting-up-a-new-instance)
 - [Links for another device, and recovery](#links-for-another-device-and-recovery)
 - [Rate limiting sign-in](#rate-limiting-sign-in)
+- [API keys](#api-keys)
 
 ```ts
 import { apiKey } from '@better-auth/api-key';
-import { authPreset, signInPlugins } from '@cubicecho/server-kit/auth';
+import { apiKeyOptions, authPreset, signInPlugins } from '@cubicecho/server-kit/auth';
 import { betterAuth } from 'better-auth';
 
 const auth = betterAuth({
@@ -28,7 +29,7 @@ const auth = betterAuth({
   }),
   databaseHooks: { user: { create: { after: (user) => claimFirstAdmin(db, user.id) } } },
   plugins: [
-    apiKey({ defaultPrefix: 'todo_', requireName: true, rateLimit: { enabled: false } }),
+    apiKey({ ...apiKeyOptions({ prefix: 'todo_' }), requireName: true, rateLimit: { enabled: false } }),
     ...signInPlugins({
       appUrl,
       deliver: sendMagicLinkEmail,
@@ -114,3 +115,26 @@ throttle({ limiter, ip: request.ip }, 'sign-in-magic-link', email);
 ```
 
 It counts by address and by account, each step on its own budget, and throws `TOO_MANY_REQUESTS` with `retryAfter`.
+
+## API keys
+
+Keys travel as `Authorization: Bearer <prefix>…`, the header sessions use, and each server has a prefix of its own. `x-api-key` is never read.
+
+```ts
+import { apiKeyOptions, bearerApiKey, bearerRefusal } from '@cubicecho/server-kit/auth';
+
+apiKey({ ...apiKeyOptions({ prefix: 'todo_' }), enableMetadata: true }); // defaultPrefix and customAPIKeyGetter
+
+const key = bearerApiKey(headers, 'todo_'); // the Bearer value when it starts with todo_, else null
+if (key !== null) {
+  const { valid, key: found } = await auth.api.verifyApiKey({ body: { key } });
+}
+
+// Nobody signed in: say why, when the Bearer value is not one of this server's keys.
+const message = bearerRefusal(headers, 'todo_'); // undefined without a Bearer value, or with a todo_ one
+```
+
+- The prefix is a lowercase name and an underscore (`API_KEY_PREFIX_PATTERN`), or `apiKeyOptions` throws a `TypeError`.
+- The getter returns a Bearer value only when it starts with the prefix, so a session token goes on to the `bearer` plugin, and a key without the prefix (minted before it, or by another server) signs nobody in. better-auth calls it only with `enableSessionForAPIKeys: true`, which makes a key a session everywhere; then session-only operations refuse when `bearerApiKey` is not null.
+- better-auth can't tell a stale key from a session that ended, so the refusal's wording is the app's: `bearerRefusal` gives the message, which says to mint a new key.
+- `@better-auth/api-key` is the app's own dependency, not a kit peer.
