@@ -144,7 +144,8 @@
     }
   },
   "devDependencies": {
-    "@better-auth/sso": "^1.7.28",
+    "@better-auth/api-key": "^1.7.29",
+    "@better-auth/sso": "^1.7.29",
     "@biomejs/biome": "^2.6.2",
     "@cubicecho/agent-docs": "^0.2.0",
     "@cubicecho/better-auth-oidc-pairing": "^1.1.0",
@@ -166,7 +167,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "^24.19.4",
     "@vantreeseba/graphql-casl": "^1.12.0",
-    "better-auth": "^1.7.28",
+    "better-auth": "^1.7.29",
     "bonjour-service": "^1.4.4",
     "drizzle-kit": "^1.0.0-rc.5",
     "drizzle-orm": "^1.0.0-rc.5",

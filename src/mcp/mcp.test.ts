@@ -13,6 +13,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import express from 'express';
 import { buildSchema, GraphQLObjectType } from 'graphql';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { bearerApiKey } from '../auth/api-keys.ts';
 import { HttpStatus } from '../http/status.ts';
 import { contextFromRequest, isDiscoverRequest, refuseJsonRpc, toolOptions } from './index.ts';
 
@@ -33,6 +34,11 @@ const schema = buildSchema(`
   type Mutation { createTask(values: CreateTaskInput!): Task, deleteTask(id: ID!): Task }
 `);
 
+/** The test server's API key prefix. */
+const PREFIX = 'kit_';
+/** A key the test server accepts. */
+const KEY = `${PREFIX}k`;
+
 /** What a test context holds. */
 interface Context {
   key: string | null;
@@ -40,7 +46,7 @@ interface Context {
 }
 
 const contextFor = vi.fn(async (headers: Headers, ip?: string): Promise<Context> => {
-  return { key: headers.get('x-api-key'), ip };
+  return { key: bearerApiKey(headers, PREFIX), ip };
 });
 
 /**
@@ -84,7 +90,7 @@ describe.each(ERAS)('the MCP helpers, through a real client on the $era era', ({
     const port = typeof address === 'object' && address !== null ? address.port : 0;
     client = new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode } });
     const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
-      requestInit: { headers: { 'x-api-key': 'k', 'x-forwarded-for': '203.0.113.9' } },
+      requestInit: { headers: { authorization: `Bearer ${KEY}`, 'x-forwarded-for': '203.0.113.9' } },
     });
     await client.connect(transport);
   });
@@ -112,9 +118,9 @@ describe.each(ERAS)('the MCP helpers, through a real client on the $era era', ({
     expect(client.getProtocolEra()).toBe(era);
   });
 
-  it('reads the caller from the headers and the address Express trusts', async () => {
+  it('reads the caller from its Bearer key and the address Express trusts', async () => {
     const result = await client.callTool({ name: 'caller', arguments: {} });
-    expect(JSON.stringify(result)).toContain('k from 203.0.113.9');
+    expect(JSON.stringify(result)).toContain(`${KEY} from 203.0.113.9`);
   });
 
   it("drops filters and orders on other tables, and keeps the table's own", async () => {
@@ -189,7 +195,7 @@ async function listen(app: express.Express): Promise<{ server: Server; url: stri
 describe('server/discover, without a key', () => {
   it('is answered by a generated door whose context refuses a caller without one', async () => {
     const keyed = async (headers: Headers) => {
-      const key = headers.get('x-api-key');
+      const key = bearerApiKey(headers, PREFIX);
       if (key === null) {
         throw new Error('no key');
       }
@@ -222,12 +228,12 @@ describe('server/discover, without a key', () => {
     const door = createMcpHttpHandler(createMcpServer({ name: 'agents', version: '1', register: () => undefined }));
     const app = express();
     app.all('/mcp', express.json(), (request, response) => {
-      const isAllowed = request.get('x-api-key') === 'k' || isDiscoverRequest(request.body);
+      const isAllowed = request.get('authorization') === `Bearer ${KEY}` || isDiscoverRequest(request.body);
       if (isAllowed) {
         door(request, response);
         return;
       }
-      refuseJsonRpc(response, HttpStatus.Unauthorized, 'Send x-api-key.');
+      refuseJsonRpc(response, HttpStatus.Unauthorized, `Send Authorization: Bearer ${PREFIX}….`);
     });
     const { server, url } = await listen(app);
     try {
@@ -258,9 +264,10 @@ describe('server/discover, without a key', () => {
       }
       const asked = new Request(new URL(request.originalUrl, 'http://door'), { method: request.method, headers });
       const isLegacy = await isLegacyRequest(asked, request.body);
-      const isAllowed = request.get('x-api-key') === 'k' || (isLegacy === false && isDiscoverRequest(request.body));
+      const isAllowed =
+        request.get('authorization') === `Bearer ${KEY}` || (isLegacy === false && isDiscoverRequest(request.body));
       if (isAllowed === false) {
-        refuseJsonRpc(response, HttpStatus.Unauthorized, 'Send x-api-key.');
+        refuseJsonRpc(response, HttpStatus.Unauthorized, `Send Authorization: Bearer ${PREFIX}….`);
         return;
       }
       if (isLegacy) {

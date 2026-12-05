@@ -85,7 +85,7 @@ export function createMcpHandler(schema: GraphQLSchema, contextFor: ContextFacto
 - Anything an agent can't subscribe to needs a snapshot query (`runEvents` as a query that returns the events so far).
 - Leave download-shaped fields (exports, blobs) out of `include`.
 - **Leave out every field that answers with a credential or changes how people sign in**: `exclude: ['Query.getSession', 'Query.listSessions']`, and none of `ssoSetup`, `pairSso`, `unpairSso` or the sign-in operations in `include`.
-- Agents authenticate with `x-api-key` (auth.md). An anonymous call reaches the permission layer and is refused, exactly as over `/graphql`.
+- Agents authenticate with an API key as `Authorization: Bearer <prefix>…` (auth.md), which `contextFromRequest` hands the context factory with the other headers. `x-api-key` is not read. An anonymous call reaches the permission layer and is refused, exactly as over `/graphql`.
 - Lines from this door carry the `[mcp]` tag. Never log keys, or tool arguments that may carry secrets.
 
 ## Both protocol eras
