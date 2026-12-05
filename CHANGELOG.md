@@ -1,3 +1,21 @@
+# [0.22.0](https://github.com/cubicecho/server-kit/compare/v0.21.0...v0.22.0) (2026-12-05)
+
+
+### Features
+
+* read API keys from Authorization: Bearer with a prefix per server ([a860a46](https://github.com/cubicecho/server-kit/commit/a860a468feefd11fc779c4cb55857df887e0a7e6)), closes [#53](https://github.com/cubicecho/server-kit/issues/53)
+
+
+### BREAKING CHANGES
+
+* API keys are read only from `Authorization: Bearer
+<prefix>…`. `x-api-key` is no longer read anywhere, with no deprecation
+window, and a key without the server's prefix (minted before it, or by
+another server) is refused. Pick a prefix (the server's name and an
+underscore, e.g. `notes_`), spread `apiKeyOptions({ prefix })` into
+`apiKey()`, read keys with `bearerApiKey`, and tell key holders to mint
+a new key and send it as `Authorization: Bearer notes_…`.
+
 # [0.21.0](https://github.com/cubicecho/server-kit/compare/v0.20.1...v0.21.0) (2026-12-05)
 
 
