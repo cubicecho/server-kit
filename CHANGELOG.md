@@ -1,3 +1,10 @@
+# [0.21.0](https://github.com/cubicecho/server-kit/compare/v0.20.1...v0.21.0) (2026-12-05)
+
+
+### Features
+
+* **http:** DNS-rebinding guards on Origin and Host ([3e32b4b](https://github.com/cubicecho/server-kit/commit/3e32b4b3a7738899afceb1a53a5cd2a171790f05)), closes [#52](https://github.com/cubicecho/server-kit/issues/52) [#24](https://github.com/cubicecho/server-kit/issues/24)
+
 ## [0.20.1](https://github.com/cubicecho/server-kit/compare/v0.20.0...v0.20.1) (2026-12-05)
 
 
