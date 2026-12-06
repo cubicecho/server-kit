@@ -1,3 +1,31 @@
+# [0.24.0](https://github.com/cubicecho/server-kit/compare/v0.23.0...v0.24.0) (2026-12-06)
+
+
+### Features
+
+* **auth-mode:** secure, trusted and off auth modes, and the server/discover gate ([b56b812](https://github.com/cubicecho/server-kit/commit/b56b812dd49f1ea311925bad40adddf74883d7b1)), closes [#52](https://github.com/cubicecho/server-kit/issues/52) [#50](https://github.com/cubicecho/server-kit/issues/50)
+* **log:** mountProtectedResourceMetadata logs through the Logger ([64ce4ac](https://github.com/cubicecho/server-kit/commit/64ce4ac74972025bf7b5aa2aae508f866f318f2b))
+* **log:** serializeError strips values from every logged error ([a1a0116](https://github.com/cubicecho/server-kit/commit/a1a01161840b37eacbbaa9c8fcef6a24f6044b83)), closes [#31](https://github.com/cubicecho/server-kit/issues/31)
+* one pluggable Logger for every kit entry that logs ([4809259](https://github.com/cubicecho/server-kit/commit/4809259b623b62f9c5b3e09f50bd280947b371a5)), closes [#31](https://github.com/cubicecho/server-kit/issues/31)
+
+
+### BREAKING CHANGES
+
+* **log:** mountProtectedResourceMetadata's log option is a Logger
+instead of a (message, error) function.
+* `log` is a `Logger` everywhere, not a function, and
+`graphqlLogger` is a function. What an app changes:
+- `logging: graphqlLogger` becomes `logging: graphqlLogger()`, or
+  `graphqlLogger(log)` to send Yoga's lines to the app's logger.
+- An app that passed no `log` changes nothing else; its lines still go
+  to the console, now at info, warn or error by line.
+- An app that passed a function, such as
+  `log: (message) => console.log(...)` to createLanAdvertiser, passes a
+  `Logger` instead: `{ info, warn, error }`, or `fromPino(logger)`.
+  A failure arrives as `log.error(message, { error })` rather than
+  `log(message, error)`.
+- checkPostgresVersion's second argument is a Logger too.
+
 # [0.23.0](https://github.com/cubicecho/server-kit/compare/v0.22.0...v0.23.0) (2026-12-05)
 
 
