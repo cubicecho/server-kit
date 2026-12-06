@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { Queryable } from '../db/wait.ts';
 import { consoleLogger, type Logger } from '../log/logger.ts';
+import { serializeError } from '../log/serialize.ts';
 
 /** What `/healthz` answers. */
 export interface Health {
@@ -23,7 +24,7 @@ export async function checkHealth(db: Queryable, version: string, log: Logger = 
     await db.execute(sql`select 1`);
     return { ok: true, version };
   } catch (error) {
-    log.error('[health] Postgres did not answer', { error });
+    log.error('[health] Postgres did not answer', { error: serializeError(error) });
     return { ok: false, version };
   }
 }

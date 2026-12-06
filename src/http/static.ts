@@ -2,6 +2,7 @@ import { createReadStream, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { consoleLogger, type Logger } from '../log/logger.ts';
+import { serializeError } from '../log/serialize.ts';
 import { HTTP_DEFAULTS, type HttpSettings } from './defaults.ts';
 import { HttpStatus } from './status.ts';
 
@@ -125,7 +126,7 @@ export function createStaticHandler(
       file.pipe(response);
     });
     file.once('error', (error) => {
-      log.error('[static] could not read a file', { error });
+      log.error('[static] could not read a file', { error: serializeError(error) });
       if (response.headersSent) {
         response.destroy();
         return;

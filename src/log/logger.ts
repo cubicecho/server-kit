@@ -1,6 +1,8 @@
+import { errorText, serializeError } from './serialize.ts';
+
 /**
- * What a line carries besides its message: a plain record. An `Error` goes in `error`, whole, so the logger can print
- * its stack and its `cause` chain.
+ * What a line carries besides its message: a plain record. What went wrong goes in `error`, as it was thrown; the logger
+ * passes it through `serializeError`, so its chain arrives without a value it carried.
  */
 export interface LogFields {
   /** What went wrong, when something did. */
@@ -22,8 +24,8 @@ export interface Logger {
 type Level = keyof Logger;
 
 /**
- * Lays a line out for the console: the message, the other fields when there are any, then the error, which Node prints
- * with its stack and its causes.
+ * Lays a line out for the console: the message, the other fields when there are any, then the error as text, each of its
+ * chain with its frames and none of its values.
  *
  * @param message - The message.
  * @param [fields] - The fields.
@@ -32,7 +34,7 @@ type Level = keyof Logger;
 function consoleLine(message: string, fields: LogFields = {}): unknown[] {
   const { error, ...rest } = fields;
   const hasRest = Object.keys(rest).length > 0;
-  return [message, ...(hasRest ? [rest] : []), ...(error === undefined ? [] : [error])];
+  return [message, ...(hasRest ? [rest] : []), ...(error === undefined ? [] : [errorText(serializeError(error))])];
 }
 
 /**
@@ -54,7 +56,7 @@ export interface PinoLike {
 
 /**
  * Wraps a pino logger, or a child of one, as a `Logger`. The fields become pino's merging object and the message its
- * second argument; `error` is passed as `err`, which pino's own serializer reads, cause chain included.
+ * second argument; `error` is passed as `err`, through `serializeError`, so pino gets the chain without its values.
  *
  * @param pino - The pino logger.
  * @returns The logger.
@@ -64,7 +66,7 @@ export function fromPino(pino: PinoLike): Logger {
     (level: Level) =>
     (message: string, fields: LogFields = {}): void => {
       const { error, ...rest } = fields;
-      pino[level](error === undefined ? rest : { ...rest, err: error }, message);
+      pino[level](error === undefined ? rest : { ...rest, err: serializeError(error) }, message);
     };
   return Object.freeze({ info: forward('info'), warn: forward('warn'), error: forward('error') });
 }

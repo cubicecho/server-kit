@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import { MS_PER_SECOND } from '../consts.ts';
 import { consoleLogger, type Logger } from '../log/logger.ts';
+import { serializeError } from '../log/serialize.ts';
 import { withDefaults } from '../settings.ts';
 import { HTTP_DEFAULTS, type HttpSettings } from './defaults.ts';
 
@@ -87,7 +88,7 @@ export function stopOnSignals(
       await drain(server, drainSeconds, cutOff);
       await after?.();
     } catch (error) {
-      log.error('[server] shutdown failed', { error });
+      log.error('[server] shutdown failed', { error: serializeError(error) });
       process.exit(1);
     }
     log.info('[server] stopped');

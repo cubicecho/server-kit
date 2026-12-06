@@ -2,6 +2,7 @@ import { DEFAULT_GRAPHQL_PATH } from '@cubicecho/graphql-mdns-discovery';
 import type { Advertisement, Advertiser } from '@cubicecho/graphql-mdns-discovery/mdns';
 import { advertiseGraphql, createGraphqlAdvertiser } from '@cubicecho/graphql-mdns-discovery/mdns';
 import { consoleLogger, type Logger } from '../log/logger.ts';
+import { serializeError } from '../log/serialize.ts';
 
 /** What one announcement is started with. */
 export interface Announcement {
@@ -109,7 +110,8 @@ function typeAdvertiser(
     isWanted: () => deps.isWanted() && type.isServed(),
     options: () => ({
       ...type.options(),
-      onError: (error) => log.warn(`${type.label}: LAN discovery: ${error.message}`, { ...fields, error }),
+      onError: (error) =>
+        log.warn(`${type.label}: LAN discovery: ${error.message}`, { ...fields, error: serializeError(error) }),
     }),
     log: (message) => {
       const line = `${type.label}: ${message}`;
@@ -117,7 +119,7 @@ function typeAdvertiser(
         log.info(line, fields);
         return;
       }
-      log.warn(line, { ...fields, error: failure.error });
+      log.warn(line, { ...fields, error: serializeError(failure.error) });
       failure = null;
     },
     start: async (announcement) => {

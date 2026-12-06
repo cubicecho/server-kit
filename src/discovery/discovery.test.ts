@@ -167,7 +167,7 @@ describe('createLanAdvertiser', () => {
       {
         level: 'warn',
         message: 'GraphQL: LAN discovery: socket closed',
-        fields: { service: 'GraphQL', error: failure },
+        fields: { service: 'GraphQL', error: expect.objectContaining({ name: 'Error', message: 'socket closed' }) },
       },
     ]);
   });

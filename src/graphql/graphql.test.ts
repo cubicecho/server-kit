@@ -287,9 +287,8 @@ describe('errors', () => {
     expect(line?.slice(0, 2)).toEqual(['[graphql] an operation failed', { requestId: masked.id, path: 'broken' }]);
     expect(log).toHaveBeenCalledTimes(1);
     const cause = line?.at(-1);
-    expect(cause).toBeInstanceOf(Error);
-    expect(cause).toMatchObject({ message: 'the database is on fire' });
-    expect(cause.stack).toContain('graphql.test.ts');
+    expect(cause).toMatch(/^Error: the database is on fire\n\s+at /);
+    expect(cause).toContain('graphql.test.ts');
     log.mockClear();
     const coded = JSON.parse((await send('{ refused }')).text);
     expect(coded.errors[0]).toMatchObject({
@@ -361,7 +360,7 @@ describe('errors', () => {
       await send(`{ ${field} }`, {}, log);
       expect(log.lines).toHaveLength(1);
       const [line] = log.lines;
-      expect(typeof line?.fields?.error).toBe('string');
+      expect(line?.fields?.error).toMatchObject({ name: expect.any(String), stack: expect.any(String) });
       expect(inspect(log.lines, { depth: null })).not.toContain('hunter2');
     },
   );
@@ -381,7 +380,11 @@ describe('errors', () => {
     await response.text();
     const id = response.headers.get('x-request-id');
     expect(calls).toEqual([
-      ['error', { requestId: id, path: 'badQuery', err: expect.any(String) }, '[graphql] an operation failed'],
+      [
+        'error',
+        { requestId: id, path: 'badQuery', err: expect.objectContaining({ name: 'DrizzleQueryError' }) },
+        '[graphql] an operation failed',
+      ],
     ]);
     expect(inspect(calls, { depth: null })).not.toContain('hunter2');
   });

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import express from 'express';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Logger } from '../log/logger.ts';
+import { type Logger, serializeError } from '../log/index.ts';
 import { recordingLogger } from '../log/recorder.fixture.ts';
 import {
   checkHealth,
@@ -154,7 +154,11 @@ describe('createStaticHandler', () => {
     chmodSync(join(root, 'locked.txt'), 0);
     expect((await call(logged, '/locked.txt')).status).toBe(500);
     expect(log.lines).toEqual([
-      { level: 'error', message: '[static] could not read a file', fields: { error: expect.any(Error) } },
+      {
+        level: 'error',
+        message: '[static] could not read a file',
+        fields: { error: expect.objectContaining({ code: 'EACCES' }) },
+      },
     ]);
     expect((await call(logged, '/app.css')).status).toBe(200);
   });
@@ -168,7 +172,7 @@ describe('checkHealth', () => {
     const down = { execute: () => Promise.reject(refused) };
     expect(await checkHealth(down, '1.2.3', log)).toEqual({ ok: false, version: '1.2.3' });
     expect(log.lines).toEqual([
-      { level: 'error', message: '[health] Postgres did not answer', fields: { error: refused } },
+      { level: 'error', message: '[health] Postgres did not answer', fields: { error: serializeError(refused) } },
     ]);
   });
 
@@ -176,7 +180,10 @@ describe('checkHealth', () => {
     const print = vi.spyOn(console, 'error').mockImplementation(() => {});
     const refused = new Error('connect ECONNREFUSED 10.0.0.5:5432');
     await checkHealth({ execute: () => Promise.reject(refused) }, '1.2.3');
-    expect(print).toHaveBeenCalledWith('[health] Postgres did not answer', refused);
+    expect(print).toHaveBeenCalledWith(
+      '[health] Postgres did not answer',
+      expect.stringMatching(/^Error: connect ECONNREFUSED/),
+    );
     print.mockRestore();
   });
 });

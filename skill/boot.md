@@ -274,8 +274,9 @@ export const log: Logger = fromPino(pino());
 ```
 
 - **Make one and pass it to each**: `prepareDatabase`'s and `holdPostgresLock`'s options, `stopOnSignals`'s steps, `createStaticHandler`'s and `mountAuthRedirects`'s options, `checkHealth`'s third argument, `createLanAdvertiser`'s deps, `graphqlLogger(log)`, and `checkPostgresVersion`'s second argument in tests. A server that logs to the console passes nothing.
-- **The kit picks the level**: `info` for what the server is doing, `warn` for what it carries on through, `error` for a failure. An error goes in `fields.error`, whole, so its stack and causes reach the sink; `fromPino` hands it to pino as `err`.
-- Any other sink is three functions. A server's own lines go through the same `Logger`, with their `[subsystem]` tag (graphql.md).
+- **The kit picks the level**: `info` for what the server is doing, `warn` for what it carries on through, `error` for a failure. An error goes in `fields.error`; `fromPino` hands it to pino as `err`.
+- **No logged error carries a value.** `serializeError` keeps each error of the chain as its name, message, code and stack frames, never a driver's `detail`, `where` or parameters, which quote rows. The kit's own lines go through it, and so does `fields.error` in `consoleLogger` and `fromPino`. A sink of the server's own calls it too.
+- Any other sink is three functions, each passing `fields.error` through `serializeError`. A server's own lines go through the same `Logger`, with their `[subsystem]` tag (graphql.md).
 
 ## Health and static files
 
