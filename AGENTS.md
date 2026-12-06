@@ -11,6 +11,7 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 ## Layout
 
 - `src/auth/`: the better-auth options and plugins servers share. Needs the optional peers `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing`
+- `src/auth-mode/`: the `secure`, `trusted` and `off` auth modes: parsing the app's `<APP>_AUTH_MODE` value, the boot check, the network guards and the owner context for `off`. Needs the optional peer `zod`; `mode.ts` names the modes without it, for the other entries
 - `src/columns/`: Drizzle columns that keep to the table conventions
 - `src/db/`: making a database ready at boot. Needs the optional peer `postgres`
 - `src/discovery/`: the names a server advertises under, its GraphQL services entry and its LAN announcements. Needs the optional peers `@cubicecho/graphql-mdns-discovery` and `@cubicecho/discovery-core` (the instance name), and `@cubicecho/mcp-discovery` only to announce an MCP door
@@ -18,7 +19,7 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 - `src/http/`: shutdown, health, the built app, the OIDC redirects, the RFC 9728 protected-resource metadata and its 401 challenge, `HttpStatus` and OpenAI's error envelope
 - `src/lock/`: making one process the only one that uses a database. Needs no peer: the app makes the connection
 - `src/log/`: `Logger`, the one type every entry that logs takes as `log`, with `consoleLogger`, its default, `fromPino`, and `serializeError`, the one place an error is stripped of values. Needs no peer: pino is matched by shape
-- `src/mcp/`: the options and the caller an MCP door over a generated schema shares. Serves the optional peer `@cubicecho/graphql-mcp` but imports only its types, so loading the entry never requires it. Its mcp-host re-exports, and the questions, calls, JSON-RPC refusals and `server/discover` check for a stateless door, need the optional peer `@cubicecho/mcp-host`. Nothing here imports `@modelcontextprotocol/*`
+- `src/mcp/`: the options and the caller an MCP door over a generated schema shares. Serves the optional peer `@cubicecho/graphql-mcp` but imports only its types, so loading the entry never requires it. Its mcp-host re-exports, and the questions, calls, JSON-RPC refusals and `server/discover` check for a stateless door, and the `server/discover` gate for the auth modes, need the optional peer `@cubicecho/mcp-host`. Nothing here imports `@modelcontextprotocol/*`
 - `src/names/`: the name rule, as a zod schema. Needs the optional peer `zod`
 - `src/testing/`: checks an app's tests call. Only `index.ts` imports Vitest
 - `src/consts.ts`: the Postgres majors, the SQLSTATE codes the kit reads (`SqlState`) and unit conversions. Internal but the majors

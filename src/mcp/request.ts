@@ -1,4 +1,5 @@
 import type { McpHttpRequest } from '@cubicecho/graphql-mcp';
+import { type ContextFor, type OwnerOptions, ownerWhenKeyless } from '../auth-mode/context.ts';
 import { toHeaders } from '../http/headers.ts';
 
 /**
@@ -6,12 +7,16 @@ import { toHeaders } from '../http/headers.ts';
  *
  * @typeParam TContext - The app's GraphQL context.
  * @param contextFor - The factory /graphql uses: headers, and the client's address where there is one.
+ * @param [owner] - In the `off` auth mode, the owner a call without a credential acts as (`ownerWhenKeyless` from
+ *   `/auth-mode`). Leave it out when /graphql's factory is already wrapped, and pass that one.
  * @returns graphql-mcp's `contextFromRequest`.
  */
 export function contextFromRequest<TContext>(
-  contextFor: (headers: Headers, ip?: string) => Promise<TContext>,
+  contextFor: ContextFor<TContext>,
+  owner?: OwnerOptions<TContext>,
 ): (request: McpHttpRequest) => Promise<TContext> {
-  return (request) => contextFor(toHeaders(request.headers), clientIp(request));
+  const factory = owner === undefined ? contextFor : ownerWhenKeyless(contextFor, owner);
+  return (request) => factory(toHeaders(request.headers), clientIp(request));
 }
 
 /**

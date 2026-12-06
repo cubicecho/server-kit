@@ -1,6 +1,7 @@
 import { DEFAULT_GRAPHQL_PATH } from '@cubicecho/graphql-mdns-discovery';
 import type { Advertisement, Advertiser } from '@cubicecho/graphql-mdns-discovery/mdns';
 import { advertiseGraphql, createGraphqlAdvertiser } from '@cubicecho/graphql-mdns-discovery/mdns';
+import { AuthMode } from '../auth-mode/mode.ts';
 import { consoleLogger, type Logger } from '../log/logger.ts';
 import { serializeError } from '../log/serialize.ts';
 
@@ -39,9 +40,16 @@ export interface LanAdvertisement {
   mcpPath?: string;
   /**
    * Names of the headers the MCP door needs before it serves a call, such as `['Authorization']`. Never their values.
-   * `server/discover` needs none of them (`isDiscoverRequest` in `/mcp`).
+   * In `trusted`, while announcing, `server/discover` needs none of them (`createDiscoverGate` in `/mcp`).
    */
   mcpRequiredHeaders?: string[];
+  /**
+   * The server's auth mode. In `off` the `_mcp._tcp` record lists no required headers, whatever `mcpRequiredHeaders`
+   * says. Neither TXT layout has a key for the mode itself.
+   *
+   * @defaultValue `secure`
+   */
+  authMode?: AuthMode;
   /** Whether the host speaks HTTPS itself. */
   tls?: boolean;
 }
@@ -159,8 +167,9 @@ export function createLanAdvertiser(deps: LanAdvertiserDeps): Advertiser {
     label: 'MCP',
     isServed: () => deps.options().mcpPath !== undefined,
     options: () => {
-      const { name, port, mcpPath, mcpRequiredHeaders, tls } = deps.options();
-      return { name, port, path: mcpPath, tls, requiredHeaders: mcpRequiredHeaders };
+      const { name, port, mcpPath, mcpRequiredHeaders, authMode, tls } = deps.options();
+      const requiredHeaders = authMode === AuthMode.Off ? undefined : mcpRequiredHeaders;
+      return { name, port, path: mcpPath, tls, requiredHeaders };
     },
     start: deps.announce?.mcp ?? announceMcp,
   });

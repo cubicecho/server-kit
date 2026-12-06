@@ -44,7 +44,7 @@ export const graphqlApi = graphqlEndpoint(names, {
 
 - **`app` is the repository's name** and `title` what people call it. Both go into names other machines keep, so neither changes once a server has shipped.
 - **`endpoint` is the API's stable name**, the last part of its service name. Never a path, a port or a version.
-- **What's public names no data.** The services document, the TXT records and the `server/discover` answer (its `instructions` too) reach anyone, so they say what kind of thing the server is, never which agents or tables are behind it. `auth` and `mcpRequiredHeaders` say which header; the value is never in any of them.
+- **What's public names no data.** The services document, the TXT records and the `server/discover` answer (its `instructions` too) reach anyone, so they say what kind of thing the server is, never which agents or tables are behind it. `auth` and `mcpRequiredHeaders` say which header; the value is never in any of them. In the `off` auth mode pass `authMode` to `graphqlEndpoint` and the advertiser's options, and the entry says `auth: "none"` ([auth-modes.md](auth-modes.md), "Discovery and health").
 - `graphqlEndpoint`'s `fields` adds what only this server has, per request: its subscriptions (`{ url: `${origin.replace(/^http/, 'ws')}/graphql`, protocol: 'graphql-ws' }`), or a `schemaUrl`. It wins over the rest.
 - A server with several MCP doors or a door per record (mcp-router) announces them itself, with one mcp-discovery `createAdvertiser({ endpoints })` for all of them, each under its own instance name passed through `fitInstanceName`.
 
@@ -66,8 +66,9 @@ app.use(graphqlDiscoveryMiddleware(() => [graphqlApi]));
 
 The MCP door has no document. A client that finds it on the LAN asks the door itself, with `server/discover`, and the door answers on its own (SDK 2, through mcp-host and graphql-mcp): its protocol versions, capabilities, name and `instructions`.
 
-- **It needs no key.** A generated door reads `contextFromRequest` only when a call runs, so it answers as it is. With `toolsFor` or `serverFor` the context is read first: give a caller without a key an anonymous context there, never an error.
-- **A key check in front of a door lets it through** with `isDiscoverRequest(body)` from `/mcp` (mcp.md), and refuses everything else without a key.
+- **It needs no key only in the `trusted` auth mode, and only while the server announces** (its `isWanted` switch is on). In `secure` it stays behind the key like every other request, even while announcing; in `off` everything is open. The rule, its reasons and the gate are [auth-modes.md](auth-modes.md), "server/discover".
+- **The SDK answers it before `contextFromRequest` runs**, so a generated door needs `createDiscoverGate` from `/mcp` in front to keep it behind the key. A hand-written key check lets it through only when `authMode === AuthMode.Trusted && announcing() && (await isKeylessDiscover(req))`.
+- With `toolsFor` or `serverFor` the context is read first: give a caller without a key an anonymous context there, never an error.
 - **How to get a key is keyless too.** The refusal carries `WWW-Authenticate: Bearer resource_metadata="…"`, and `/.well-known/oauth-protected-resource` (and `…/mcp`) names the server's authorization server and scope: mcp.md, "The 401 and protected-resource metadata".
 
 ## Announcing

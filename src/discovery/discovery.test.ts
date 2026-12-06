@@ -4,6 +4,7 @@ import { assertInstanceName } from '@cubicecho/discovery-core/mdns';
 import { graphqlDiscoveryMiddleware } from '@cubicecho/graphql-mdns-discovery';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { AuthMode } from '../auth-mode/mode.ts';
 import { recordingLogger } from '../log/recorder.fixture.ts';
 import { type Announcement, createLanAdvertiser, discoveryNames, graphqlEndpoint } from './index.ts';
 
@@ -90,6 +91,15 @@ describe('the GraphQL services document, served', () => {
   });
 });
 
+describe('graphqlEndpoint in the off auth mode', () => {
+  it('lists no headers and says auth: none', async () => {
+    const entry = graphqlEndpoint(names, { auth: 'Bearer <key>', authMode: AuthMode.Off });
+    const service = await entry.service({ origin: 'http://x', endpointUrl: 'http://x/graphql', request: {} as never });
+    expect(service).not.toHaveProperty('headers');
+    expect(service).toMatchObject({ auth: 'none' });
+  });
+});
+
 describe('createLanAdvertiser', () => {
   /**
    * An advertiser whose announcements are recorded instead of sent.
@@ -99,7 +109,7 @@ describe('createLanAdvertiser', () => {
    * @param state.mcpPath - Where the MCP door is, if there is one.
    * @returns The advertiser, what was started, and each stop.
    */
-  function recorded(state: { on: boolean; mcpPath?: string; mcpRequiredHeaders?: string[] }) {
+  function recorded(state: { on: boolean; mcpPath?: string; mcpRequiredHeaders?: string[]; authMode?: AuthMode }) {
     const started: string[] = [];
     const announced: Announcement[] = [];
     const stop = vi.fn(async () => undefined);
@@ -116,6 +126,7 @@ describe('createLanAdvertiser', () => {
         port: 4000,
         mcpPath: state.mcpPath,
         mcpRequiredHeaders: state.mcpRequiredHeaders,
+        authMode: state.authMode,
       }),
       log,
       announce: { graphql: record('graphql'), mcp: record('mcp') },
@@ -170,6 +181,17 @@ describe('createLanAdvertiser', () => {
         fields: { service: 'GraphQL', error: expect.objectContaining({ name: 'Error', message: 'socket closed' }) },
       },
     ]);
+  });
+
+  it('names no headers in the off auth mode', async () => {
+    const { advertiser, announced } = recorded({
+      on: true,
+      mcpPath: '/mcp',
+      mcpRequiredHeaders: ['Authorization'],
+      authMode: AuthMode.Off,
+    });
+    await advertiser.sync();
+    expect(announced.map((one) => one.requiredHeaders)).toEqual([undefined, undefined]);
   });
 
   it('stops both on close', async () => {

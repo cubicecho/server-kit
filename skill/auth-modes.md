@@ -1,0 +1,112 @@
+# Auth modes
+
+How a server offers `secure`, `trusted` and `off` with `/auth-mode`, read from its own prefixed variable, and what each mode changes in boot, the context, the doors and discovery.
+
+**Contents:** [The modes](#the-modes) · [Reading the mode](#reading-the-mode) · [Guards](#guards) · [The off mode](#the-off-mode) · [server/discover](#serverdiscover) · [Discovery and health](#discovery-and-health) · [Moving off SECURE_LOCAL_NET](#moving-off-secure_local_net)
+
+## The modes
+
+| | `secure` (default) | `trusted` | `off` |
+|---|---|---|---|
+| Credential | Required | Required | None: a call without one acts as the owner |
+| Plain http | Warned about at boot on a public URL | Fine | Fine |
+| Keyless `server/discover` | 401 | Answered while announcing | Answered |
+| 401 and protected-resource metadata | Served | Served | Left out |
+| Public client address | Served | 403 | 403 |
+| Public bind | Fine | Fine | Refuses to boot |
+
+- **`secure` is today's behaviour.** Nothing changes for a server that sets nothing.
+- **A multi-user server offers only `secure`** (ravocal): `offered: [AuthMode.Secure]`, and any other value refuses to boot.
+- **The pairing window for `trusted`** (open pairing for 10 minutes after boot) is cubicecho/server-kit#51, not this.
+
+## Reading the mode
+
+In `config.ts` or `index.ts`, never in the kit:
+
+```ts
+import { AuthMode, checkAuthMode, parseAuthMode, warnStrayAuthVariables } from '@cubicecho/server-kit/auth-mode';
+import { log } from './log.ts'; // the server's Logger (boot.md, "Logging")
+
+/** The one variable this server reads its mode from. */
+export const AUTH_MODE_VARIABLE = 'NOTES_AUTH_MODE';
+
+warnStrayAuthVariables(process.env, AUTH_MODE_VARIABLE, log);
+export const authMode = parseAuthMode(process.env[AUTH_MODE_VARIABLE], {
+  variable: AUTH_MODE_VARIABLE,
+  offered: [AuthMode.Secure, AuthMode.Trusted, AuthMode.Off],
+});
+
+// index.ts, before listen:
+checkAuthMode({ mode: authMode, variable: AUTH_MODE_VARIABLE, listenHost: HOST, serverUrl: SERVER_URL, log });
+```
+
+- **The variable is `<APP>_AUTH_MODE`**, the app's name upper-cased (`ENGRAFO_AUTH_MODE`). One compose file or shared `.env` can then set each app apart, and a bare `AUTH_MODE` opens nothing: `warnStrayAuthVariables` says so at boot.
+- **Unset or empty is `secure`. A typo is a boot error** (`AuthModeError`, a `DatabaseBootError`) that names the allowed values. Never fall back.
+- **`checkAuthMode` logs the mode on every boot** through the server's `Logger`, as a `warn` in `trusted` and `off`, and refuses `off` unless the listen address is loopback or private. A wildcard bind passes only when every interface is private, as in a container on a bridge network; on a host with a public address, pass `HOST=192.168.1.10` or `127.0.0.1`.
+- With zod parsing the whole environment, use `authModeSchema` in it, then check `offered` yourself, or call `parseAuthMode` on the raw value.
+
+## Guards
+
+First in `createApp`, ahead of every route:
+
+```ts
+app.use(authModeGuards({ mode: authMode, allowedHosts: () => [serverUrl(), ...allowedOrigins()], allowedOrigins }));
+```
+
+- **One middleware, which only calls `next` in `secure`.** In `trusted` and `off`: a public `req.ip` is refused, then a foreign `Host` (DNS rebinding), then a foreign `Origin`, each with 403. These are `/http`'s `createHostMiddleware` and `createOriginMiddleware` (boot.md); don't mount them twice.
+- **`req.ip` is only right when `trust proxy` is** (auth.md, the throttle). Behind a proxy on the LAN, trust that proxy; never `true` on a port the internet reaches.
+- **Keep Yoga's CSRF protection on** in every mode. `off` drops credentials, not the browser's protections.
+
+## The off mode
+
+A call with no credential acts as the instance's owner, on `/graphql` and `/mcp` alike. graphql-casl refuses anonymous callers, so skipping the key check alone isn't enough: the context has to name the owner.
+
+```ts
+import { ownerWhenKeyless } from '@cubicecho/server-kit/auth-mode';
+
+export const contextFor = ownerWhenKeyless(buildContext, { authMode, owner: (ip) => ownerContext(db, ip) });
+// /graphql: context: ({ request, req }) => contextFor(request.headers, req.ip)
+// /mcp:     contextFromRequest: contextFromRequest(contextFor)
+```
+
+- **`owner` builds the context a signed-in owner would get**: the first admin (`claimFirstAdmin`, auth.md), with the same abilities. A server with no owner yet (before setup) throws there, which reaches the client as an error.
+- **A credential that is sent is still checked.** `ownerWhenKeyless` hands it to the app's factory, so a bad key is refused, never upgraded to owner. A credential is an `Authorization` header or a better-auth session cookie (`hasCredential`).
+- **No 401 and no metadata**: keep `mountProtectedResourceMetadata` and every challenge in one place in `createApp` (mcp.md) and leave them out when `authMode === AuthMode.Off`, so an MCP client connects with the bare URL: `claude mcp add --transport http notes http://nas.lan:4000/mcp`.
+- **Wrap once.** A door handed an already-wrapped factory takes `contextFromRequest(contextFor)`; `contextFromRequest(buildContext, { authMode, owner })` is the same for a door whose factory isn't.
+
+## server/discover
+
+A door answers `server/discover` without a key **only in `trusted`, and only while the server announces itself on the LAN** (its `isWanted` switch to `createLanAdvertiser`). In `secure` it stays behind the key like every other request, even while announcing; the keyless way to learn what a door is, is its protected-resource metadata (mcp.md). In `off` everything is open anyway.
+
+The SDK answers `server/discover` before `contextFromRequest` runs, so a generated door is open whatever its context does. Put the gate in front:
+
+```ts
+const gate = createDiscoverGate({
+  authMode,
+  isAnnouncing: () => announcing(),
+  isCaller: async (headers, ip) => (await contextFor(headers, ip)).userId !== null,
+  message: `Send Authorization: Bearer ${API_KEY_PREFIX}….`,
+  challenge: MCP_CHALLENGE,
+});
+app.all('/mcp', express.json({ limit: HTTP_DEFAULTS.bodyLimit }), gate, mcpHandler);
+```
+
+- **`isAnnouncing` reads the same switch** as `createLanAdvertiser`'s `isWanted`, per request, so turning announcing off closes the keyless answer at once.
+- **The bypass is `isKeylessDiscover(req)`**, mcp-host's, re-exported from `/mcp`: a single POSTed `server/discover` on the 2026-07-28 path (`isLegacyRequest` says not legacy). It ignores credentials, since the answer is the same with or without one. A hand-written door uses it in its own key check: `authMode === AuthMode.Trusted && announcing() && (await isKeylessDiscover(req))`.
+- **Why not always:** the 2026-07-28 spec treats `server/discover` as an ordinary request on a protected server (401 without a token), and its answer carries `instructions`, which can name tenant data. A server nobody found on the LAN gains nothing from answering it keylessly.
+- **Test a refusal by calling**: a modern client refused at discover fails `connect`; one let through fails its first real call.
+
+## Discovery and health
+
+- **`graphqlEndpoint(names, { auth, authMode })`**: in `off` the services entry lists no headers and says `auth: "none"`.
+- **`createLanAdvertiser`'s `options()` takes `authMode`**: in `off` the `_mcp._tcp` record names no required headers. Neither TXT layout (mcp-discovery's v2, graphql-mdns-discovery's v1) has a key for the mode itself, so a LAN client learns `auth: none` from the services document, or by connecting. Adding a TXT key is a change to those libraries.
+- **`/healthz` reports the mode**: `checkHealth(db, version, log, authMode)` adds `authMode` (boot.md).
+
+## Moving off SECURE_LOCAL_NET
+
+`SECURE_LOCAL_NET` made an address the whole credential, and apps read it three different ways. One release per app, `feat!:` when a deployment relied on it:
+
+1. `SECURE_LOCAL_NET=true` becomes `<APP>_AUTH_MODE=off`, with the server listening on loopback or a private address (`checkAuthMode` refuses otherwise). Unset or `false` becomes nothing: `secure` is the default.
+2. Delete every read of `SECURE_LOCAL_NET` and every address check it drove; `authModeGuards` and `ownerWhenKeyless` replace them.
+3. Call `warnStrayAuthVariables` at boot, so a leftover `SECURE_LOCAL_NET` or bare `AUTH_MODE` is reported.
+4. The release notes name the new variable and the mapping above.

@@ -7,6 +7,8 @@
 - [Rate limiting sign-in](#rate-limiting-sign-in)
 - [API keys](#api-keys)
 
+How much a server asks of a caller (`secure`, `trusted` or `off`) is `/auth-mode`: 12-auth-mode.md.
+
 ```ts
 import { apiKey } from '@better-auth/api-key';
 import { apiKeyOptions, authPreset, signInPlugins } from '@cubicecho/server-kit/auth';

@@ -191,6 +191,11 @@ describe('checkHealth', () => {
     );
     print.mockRestore();
   });
+
+  it('reports the auth mode when given one', async () => {
+    const health = await checkHealth({ execute: async () => [] }, '1.2.3', recordingLogger(), 'off');
+    expect(health).toEqual({ ok: true, version: '1.2.3', authMode: 'off' });
+  });
 });
 
 describe('drain', () => {
