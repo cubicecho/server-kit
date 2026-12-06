@@ -1,6 +1,6 @@
 ---
 name: cubicecho-server-kit
-description: How to build, update or review a cubicecho GraphQL server on @cubicecho/server-kit, the shared server code and the one set of versions — which kit entry does which job (/db prepareDatabase and connectionOptions, /columns id() moment() timestamps() singleton(), /auth authPreset signInPlugins setup gate device links throttle, /graphql ErrorCode errors parseOrThrow refuseField useOperationLimits useIntrospectionGate graphqlLogger, /http stopOnSignals with its cutOff step checkHealth createStaticHandler mountAuthRedirects HttpStatus openAiErrorBody, /lock holdPostgresLock, /log Logger consoleLogger fromPino serializeError, /mcp toolOptions contextFromRequest McpQuestions McpCalls refuseJsonRpc isDiscoverRequest, /names nameSchema, /discovery discoveryNames graphqlEndpoint createLanAdvertiser, /testing checkSchemaConventions checkPostgresVersion checkMcpBudget), how an app wires each one into createApp and index.ts, UUIDv7 ids on Postgres 18, better-auth with OIDC sign-in and provider pairing by Dynamic Client Registration, the defaults groups the kit owns, and moving an existing server onto the kit. Load it whenever you touch a cubicecho backend's boot, database, auth, SSO, errors, limits, MCP door or tests, or the kit itself.
+description: How to build, update or review a cubicecho GraphQL server on @cubicecho/server-kit, the shared server code and the one set of versions — which kit entry does which job (/db prepareDatabase and connectionOptions, /columns id() moment() timestamps() singleton(), /auth authPreset signInPlugins setup gate device links throttle, API keys over Bearer with apiKeyOptions bearerApiKey bearerRefusal, /graphql ErrorCode errors parseOrThrow refuseField useOperationLimits useIntrospectionGate graphqlLogger, /http stopOnSignals with its cutOff step checkHealth createStaticHandler mountAuthRedirects HttpStatus openAiErrorBody createOriginMiddleware createHostMiddleware, /lock holdPostgresLock, /log Logger consoleLogger fromPino serializeError, /mcp toolOptions contextFromRequest McpQuestions McpCalls refuseJsonRpc isDiscoverRequest, /names nameSchema, /discovery discoveryNames graphqlEndpoint createLanAdvertiser, /testing checkSchemaConventions checkPostgresVersion checkMcpBudget), how an app wires each one into createApp and index.ts, UUIDv7 ids on Postgres 18, better-auth with OIDC sign-in and provider pairing by Dynamic Client Registration, the defaults groups the kit owns, and moving an existing server onto the kit. Load it whenever you touch a cubicecho backend's boot, database, auth, SSO, errors, limits, MCP door or tests, or the kit itself.
 ---
 
 # cubicecho server kit
@@ -22,12 +22,13 @@ The kit's API reference ships in the package: `node_modules/@cubicecho/server-ki
 | One process per database: `holdPostgresLock`, for a server that keeps what it serves in memory | `/lock` | [boot.md](boot.md), "One process per database" |
 | One logger for every kit line: `Logger`, `consoleLogger`, `fromPino`, levels and fields | `/log` | [boot.md](boot.md), "Logging" |
 | Tables: `id()`, `moment()`, `timestamps()`, `singleton()`, which rows get an id, the better-auth tables, `connectionOptions`, Postgres 18 | `/columns`, `/db` | [database.md](database.md) |
-| Sign-in: `authPreset`, `signInPlugins`, sessions, setting up a new instance, device links and recovery, better-auth served as GraphQL, the throttle, API keys, the auth secret | `/auth` | [auth.md](auth.md) |
+| Sign-in: `authPreset`, `signInPlugins`, sessions, setting up a new instance, device links and recovery, better-auth served as GraphQL, the throttle, API keys over `Authorization: Bearer` with a prefix per server (`apiKeyOptions`, `bearerApiKey`, `bearerRefusal`), the auth secret | `/auth` | [auth.md](auth.md) |
 | OIDC sign-in and pairing a provider from a setup URL, who may pair, `mountAuthRedirects` | `/auth`, `/http` | [sso.md](sso.md), after auth.md |
 | Errors a client reads, `ErrorCode`, masking and the logger, zod with `parseOrThrow`, page size, depth and cost, who may introspect | `/graphql` | [graphql.md](graphql.md) |
-| The `/mcp` door: `toolOptions`, `contextFromRequest`, `MCP_DEFAULTS`, budgets; a hand-written door on `@cubicecho/mcp-host`, and its 2025-era questions and cancels: `McpQuestions`, `McpCalls`, `refuseJsonRpc`, and `isDiscoverRequest` past a key check | `/mcp` | [mcp.md](mcp.md) |
+| The `/mcp` door: `toolOptions`, `contextFromRequest`, `MCP_DEFAULTS`, budgets; a hand-written door on `@cubicecho/mcp-host`, and its 2025-era questions and cancels: `McpQuestions`, `McpCalls`, `refuseJsonRpc`, and `isDiscoverRequest` past a key check; the 401's `WWW-Authenticate` and RFC 9728 protected-resource metadata (`mountProtectedResourceMetadata`) | `/mcp`, `/http` | [mcp.md](mcp.md) |
 | A name others type: `nameSchema`, `NAME_DEFAULTS` | `/names` | [graphql.md](graphql.md), "Validation with zod 4" |
 | A door that speaks OpenAI's API: `openAiErrorBody`, `ModelFailure` | `/http` | [boot.md](boot.md) |
+| Guarding a door against DNS rebinding: `createOriginMiddleware`, `createHostMiddleware`, the server's own names | `/http` | [boot.md](boot.md), "DNS-rebinding guards" |
 | Being found: the GraphQL services document, `_graphql._tcp` and `_mcp._tcp`, `server/discover` without a key, the server's switch | `/discovery`, `/mcp` | [discovery.md](discovery.md) |
 | A limit, timeout, size or lifetime: the kit's `<CONCEPT>_DEFAULTS` groups and the server's own | all | [defaults.md](defaults.md) |
 | The tests the kit registers, and the tests that hold what a server wires | `/testing` | [testing.md](testing.md) |
@@ -41,16 +42,17 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 
 | Package | Version |
 |---|---|
-| `@cubicecho/server-kit` | ^0.19 |
+| `@cubicecho/server-kit` | ^0.20 |
 | Node | 26 |
-| Postgres / PGlite (tests) | 18 or later / ^0.5 |
+| Postgres | 18 or later |
+| `@electric-sql/pglite` (tests) | ^0.5 |
 | `drizzle-orm`, `drizzle-kit` | `1.0.0-rc.5`, exact |
 | `@vantreeseba/drizzle-graphql` | ^19 |
-| `postgres` | ^4 (^3.4 is still accepted; it ends the process when a connection drops mid-transaction) |
-| `graphql` | 16 |
+| `postgres` | ^4 or ^3.4 (^3.4 ends the process when a connection drops mid-transaction, so take ^4) |
+| `graphql` | ^16 |
 | `graphql-yoga` | ^6 |
-| `express` | 5 |
-| `better-auth`, `@better-auth/sso`, `@better-auth/api-key` | ^1.7.28 |
+| `express` | ^5 |
+| `better-auth`, `@better-auth/sso`, `@better-auth/api-key` | >=1.7.28 <1.8.0 (they move together, one minor at a time) |
 | `@cubicecho/better-auth-oidc-pairing` | ^1.1 |
 | `@cubicecho/graphql-better-auth` | ^1.1 |
 | `@vantreeseba/graphql-casl` | ^1.12 |
@@ -62,10 +64,10 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 | `bonjour-service` (to announce or look) | ^1.4 |
 | `zod` | ^4.6.5 (with `/names`, a peer from it) |
 | `nodemailer` (an optional dependency) | ^10 |
-| `vitest` | 5 |
+| `vitest` | ^5 |
 | `typescript` | 7 |
 
-- **A version changes here first, then in the kit's peers, then in each server.** A server doesn't move a singleton on its own, and never installs with `--legacy-peer-deps`, which drops packages better-auth needs.
+- **A version changes here and in the kit's peers in one commit (`docs:check` holds the two equal), then in each server.** A server doesn't move a singleton on its own, and never installs with `--legacy-peer-deps`, which drops packages better-auth needs.
 - **Adopting any part of the kit means the whole set.** See adopting.md.
 - `graphql` 17 and PGlite 0.6 are out and have not been tried. Don't move to either in passing.
 

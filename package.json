@@ -1,6 +1,6 @@
 {
   "name": "@cubicecho/server-kit",
-  "version": "0.20.0",
+  "version": "0.23.0",
   "description": "The server code every cubicecho GraphQL backend shares: database boot, id columns and the checks that keep a schema to the standard.",
   "license": "MIT",
   "author": "Benjamin Van Treese",
@@ -148,7 +148,8 @@
     }
   },
   "devDependencies": {
-    "@better-auth/sso": "^1.7.28",
+    "@better-auth/api-key": "^1.7.29",
+    "@better-auth/sso": "^1.7.29",
     "@biomejs/biome": "^2.6.2",
     "@cubicecho/agent-docs": "^0.2.0",
     "@cubicecho/better-auth-oidc-pairing": "^1.1.0",
@@ -170,7 +171,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "^24.19.4",
     "@vantreeseba/graphql-casl": "^1.12.0",
-    "better-auth": "^1.7.28",
+    "better-auth": "^1.7.29",
     "bonjour-service": "^1.4.4",
     "drizzle-kit": "^1.0.0-rc.5",
     "drizzle-orm": "^1.0.0-rc.5",

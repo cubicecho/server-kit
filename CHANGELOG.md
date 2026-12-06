@@ -1,3 +1,43 @@
+# [0.23.0](https://github.com/cubicecho/server-kit/compare/v0.22.0...v0.23.0) (2026-12-05)
+
+
+### Features
+
+* serve RFC 9728 protected-resource metadata and point 401s at it ([2cf9352](https://github.com/cubicecho/server-kit/commit/2cf9352a53ebe5de2a18c0ab25e936c0e19dbfee)), closes [#54](https://github.com/cubicecho/server-kit/issues/54)
+
+# [0.22.0](https://github.com/cubicecho/server-kit/compare/v0.21.0...v0.22.0) (2026-12-05)
+
+
+### Features
+
+* read API keys from Authorization: Bearer with a prefix per server ([a860a46](https://github.com/cubicecho/server-kit/commit/a860a468feefd11fc779c4cb55857df887e0a7e6)), closes [#53](https://github.com/cubicecho/server-kit/issues/53)
+
+
+### BREAKING CHANGES
+
+* API keys are read only from `Authorization: Bearer
+<prefix>…`. `x-api-key` is no longer read anywhere, with no deprecation
+window, and a key without the server's prefix (minted before it, or by
+another server) is refused. Pick a prefix (the server's name and an
+underscore, e.g. `notes_`), spread `apiKeyOptions({ prefix })` into
+`apiKey()`, read keys with `bearerApiKey`, and tell key holders to mint
+a new key and send it as `Authorization: Bearer notes_…`.
+
+# [0.21.0](https://github.com/cubicecho/server-kit/compare/v0.20.1...v0.21.0) (2026-12-05)
+
+
+### Features
+
+* **http:** DNS-rebinding guards on Origin and Host ([3e32b4b](https://github.com/cubicecho/server-kit/commit/3e32b4b3a7738899afceb1a53a5cd2a171790f05)), closes [#52](https://github.com/cubicecho/server-kit/issues/52) [#24](https://github.com/cubicecho/server-kit/issues/24)
+
+## [0.20.1](https://github.com/cubicecho/server-kit/compare/v0.20.0...v0.20.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **mcp:** load the entry without @cubicecho/graphql-mcp ([aff75cb](https://github.com/cubicecho/server-kit/commit/aff75cbe709197ff48eafd29d99d0e9de0a4e003)), closes [#55](https://github.com/cubicecho/server-kit/issues/55)
+* **skill:** match the Versions table to the peer ranges, and check it ([1cccc65](https://github.com/cubicecho/server-kit/commit/1cccc6518dbdefe76ee27ba924bd6b58e71f0302)), closes [#56](https://github.com/cubicecho/server-kit/issues/56)
+
 # [0.20.0](https://github.com/cubicecho/server-kit/compare/v0.19.0...v0.20.0) (2026-12-04)
 
 

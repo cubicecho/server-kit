@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingHttpHeaders, type RequestListener, request, type Server } from 'node:http';
-import { tmpdir } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import express from 'express';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -9,9 +9,14 @@ import { type Logger, serializeError } from '../log/index.ts';
 import { recordingLogger } from '../log/recorder.fixture.ts';
 import {
   checkHealth,
+  createHostMiddleware,
+  createOriginMiddleware,
   createStaticHandler,
   drain,
   HttpStatus,
+  hostOf,
+  isLocalAddress,
+  isLoopbackOrigin,
   ModelFailure,
   mountAuthRedirects,
   OpenAiErrorType,
@@ -376,5 +381,150 @@ describe('openAiErrorBody', () => {
       param: null,
       code: 'run_cancelled',
     });
+  });
+});
+
+/**
+ * Serves one route behind a guard, which answers `ok`.
+ *
+ * @param guard - The guard.
+ * @returns The port.
+ */
+async function guarded(guard: express.RequestHandler): Promise<number> {
+  const app = express();
+  app.get('/', guard, (_req, res) => {
+    res.json({ ok: true });
+  });
+  return (await listen(app)).port;
+}
+
+describe('isLoopbackOrigin', () => {
+  it('accepts localhost, 127.0.0.1 and ::1 on any port', () => {
+    for (const origin of ['http://localhost', 'http://localhost:6274', 'http://127.0.0.1:3001', 'http://[::1]:8080']) {
+      expect(isLoopbackOrigin(origin)).toBe(true);
+    }
+  });
+
+  it('rejects any other host, and a value that is not a URL', () => {
+    for (const origin of ['https://evil.example', 'http://localhost.evil.example', 'not a url', '']) {
+      expect(isLoopbackOrigin(origin)).toBe(false);
+    }
+  });
+});
+
+describe('createOriginMiddleware', () => {
+  const allowed = () => ['https://allowed.example'];
+
+  it('passes no Origin, a loopback one and an allowed one', async () => {
+    const port = await guarded(createOriginMiddleware(allowed));
+    expect((await call(port, '/')).status).toBe(HttpStatus.Ok);
+    expect((await call(port, '/', { headers: { origin: 'http://localhost:5173' } })).status).toBe(HttpStatus.Ok);
+    expect((await call(port, '/', { headers: { origin: 'https://allowed.example' } })).status).toBe(HttpStatus.Ok);
+  });
+
+  it('refuses any other Origin with a 403 in the kit envelope', async () => {
+    const port = await guarded(createOriginMiddleware(allowed));
+    const answer = await call(port, '/', { headers: { origin: 'https://evil.example' } });
+    expect(answer.status).toBe(HttpStatus.Forbidden);
+    expect(JSON.parse(answer.body)).toEqual({
+      error: 'Origin "https://evil.example" is not allowed',
+      code: 'FORBIDDEN',
+    });
+  });
+
+  it('reads the allowlist on every request', async () => {
+    const origins: string[] = [];
+    const port = await guarded(createOriginMiddleware(() => origins));
+    const headers = { origin: 'https://later.example' };
+    expect((await call(port, '/', { headers })).status).toBe(HttpStatus.Forbidden);
+    origins.push('https://later.example');
+    expect((await call(port, '/', { headers })).status).toBe(HttpStatus.Ok);
+  });
+
+  it('writes the refusal with the one it was given', async () => {
+    const port = await guarded(
+      createOriginMiddleware(
+        () => [],
+        (res, message) => {
+          res.status(HttpStatus.Forbidden).json({ custom: message });
+        },
+      ),
+    );
+    const answer = await call(port, '/', { headers: { origin: 'https://evil.example' } });
+    expect(JSON.parse(answer.body)).toEqual({ custom: 'Origin "https://evil.example" is not allowed' });
+  });
+});
+
+describe('hostOf', () => {
+  it('drops the port, the IPv6 brackets and a trailing dot, and lowercases', () => {
+    expect(hostOf('NAS.lan:13307')).toBe('nas.lan');
+    expect(hostOf('nas.lan.')).toBe('nas.lan');
+    expect(hostOf('[::1]:8080')).toBe('::1');
+    expect(hostOf('[::1]')).toBe('::1');
+    expect(hostOf('192.168.1.5')).toBe('192.168.1.5');
+  });
+
+  it('rejects what is not a host and a port', () => {
+    for (const header of ['', 'evil.example@localhost', 'localhost/x', 'localhost?x', 'a b', 'localhost:port']) {
+      expect(hostOf(header)).toBeNull();
+    }
+  });
+});
+
+describe('isLocalAddress', () => {
+  const interfaces = { eth0: [{ address: '192.168.1.5' }, { address: 'FE80::1' }] } as never;
+
+  it("matches an address one of the machine's interfaces holds", () => {
+    expect(isLocalAddress('192.168.1.5', interfaces)).toBe(true);
+    expect(isLocalAddress('fe80::1', interfaces)).toBe(true);
+    expect(isLocalAddress('192.168.1.6', interfaces)).toBe(false);
+    expect(isLocalAddress('nas.lan', interfaces)).toBe(false);
+  });
+});
+
+describe('createHostMiddleware', () => {
+  const names = () => ['nas', 'nas.local', 'https://Router.example.com:8443/app'];
+
+  it("passes loopback, an allowed name on any port, and a URL's host", async () => {
+    const port = await guarded(createHostMiddleware(names));
+    for (const host of ['localhost:3000', '127.0.0.1', '[::1]:80', 'NAS:13307', 'nas.local.', 'router.example.com']) {
+      expect((await call(port, '/', { headers: { host } })).status, host).toBe(HttpStatus.Ok);
+    }
+  });
+
+  it("passes an address of this machine's", async () => {
+    const own = Object.values(networkInterfaces())
+      .flat()
+      .find((info) => info !== undefined && info.internal === false && info.family === 'IPv4');
+    const port = await guarded(createHostMiddleware(() => []));
+    if (own !== undefined) {
+      expect((await call(port, '/', { headers: { host: `${own.address}:${port}` } })).status).toBe(HttpStatus.Ok);
+    }
+    expect((await call(port, '/', { headers: { host: '203.0.113.9' } })).status).toBe(HttpStatus.Forbidden);
+  });
+
+  it('refuses a rebound name with a 403 in the kit envelope', async () => {
+    const port = await guarded(createHostMiddleware(names));
+    const answer = await call(port, '/', { headers: { host: 'evil.example:13307' } });
+    expect(answer.status).toBe(HttpStatus.Forbidden);
+    expect(JSON.parse(answer.body)).toEqual({ error: 'Host "evil.example:13307" is not allowed', code: 'FORBIDDEN' });
+    expect((await call(port, '/', { headers: { host: 'nas.evil.example' } })).status).toBe(HttpStatus.Forbidden);
+    expect((await call(port, '/', { headers: { host: 'localhost.evil.example' } })).status).toBe(HttpStatus.Forbidden);
+  });
+
+  it('reads the names on every request, and writes the refusal with the one it was given', async () => {
+    const hosts: string[] = [];
+    const port = await guarded(
+      createHostMiddleware(
+        () => hosts,
+        (res, message) => {
+          res.status(HttpStatus.Forbidden).json({ custom: message });
+        },
+      ),
+    );
+    const answer = await call(port, '/', { headers: { host: 'framework.lan' } });
+    expect(JSON.parse(answer.body)).toEqual({ custom: 'Host "framework.lan" is not allowed' });
+    hosts.push('framework.lan');
+    expect((await call(port, '/', { headers: { host: 'framework.lan' } })).status).toBe(HttpStatus.Ok);
   });
 });

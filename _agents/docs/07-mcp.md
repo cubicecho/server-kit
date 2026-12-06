@@ -1,6 +1,6 @@
 # MCP
 
-`@cubicecho/server-kit/mcp` has what every MCP door over a drizzle-graphql schema shares: how the caller is read, and the options that keep the listing small. It needs `@cubicecho/graphql-mcp`, an optional peer. For a door written by hand it re-exports `@cubicecho/mcp-host` (`createMcpServer`, `createMcpHttpHandler`, `currentNodeRequest`, `MODERN_PROTOCOL_VERSION`, `SUPPORTED_PROTOCOL_VERSIONS`, the `McpExtension` and `HostRequestContext` types), and has what a stateless door needs to ask a 2025-era client questions and take its cancels. That part needs `@cubicecho/mcp-host`, an optional peer.
+`@cubicecho/server-kit/mcp` has what every MCP door over a drizzle-graphql schema shares: how the caller is read, and the options that keep the listing small. Those are for `@cubicecho/graphql-mcp`, an optional peer, but the entry only names its types and never loads it, so a door without it imports the rest freely. For a door written by hand it re-exports `@cubicecho/mcp-host` (`createMcpServer`, `createMcpHttpHandler`, `currentNodeRequest`, `MODERN_PROTOCOL_VERSION`, `SUPPORTED_PROTOCOL_VERSIONS`, the `McpExtension` and `HostRequestContext` types), and has what a stateless door needs to ask a 2025-era client questions and take its cancels. That part needs `@cubicecho/mcp-host`, an optional peer.
 
 - [A hand-written door](#a-hand-written-door)
 - [A stateless door that asks 2025-era clients questions](#a-stateless-door-that-asks-2025-era-clients-questions)
@@ -104,19 +104,22 @@ router.all('/', (_request, response) => refuseJsonRpc(response, HttpStatus.Metho
 - `isAsking(askerId)` says whether one of its questions is open: a task's status is `input_required` then.
 - A question is the spec's `ElicitRequest['params']` (exported as `Question`), and an answer its `ElicitResult`, checked against the spec's schema. An answer that doesn't parse is `{ action: 'decline' }`.
 - `McpCalls` reads a request id within its scope, as clients number their own requests. `end()` forgets the call; a cancel without an id reaches nothing.
-- `refuseJsonRpc(response, status, message)` answers in JSON-RPC's error envelope (`JSON_RPC_REFUSED`, id null) before an MCP server reads the request: a missing key, a GET or DELETE on a stateless door.
+- `refuseJsonRpc(response, status, message, challenge?)` answers in JSON-RPC's error envelope (`JSON_RPC_REFUSED`, id null) before an MCP server reads the request: a missing key, a GET or DELETE on a stateless door. With a `challenge` (`{ resourceMetadata, scopes? }`, 06-http.md) it also sends `WWW-Authenticate: Bearer resource_metadata="…"`, from which an MCP client finds the door's protected-resource metadata and starts OAuth: pass it on the 401 for a missing credential.
 - `isDiscoverRequest(body)` is true for a single `server/discover` request. A key check lets it through, so a client can ask the door what it is before it holds a key; the answer is what the server declares (versions, capabilities, name, `instructions`), so keep anything private out of those.
 
 Only `createMcpHttpHandler` answers `server/discover`: the SDK installs its handler on the servers that handler builds, and a hand-built `McpServer` behind a `NodeStreamableHTTPServerTransport` refuses the 2026-07-28 version header with a 400. So a door with its own per-POST transport serves only 2025-era requests on it, and sends every other request to `createMcpHttpHandler` (with `legacy: 'reject'`, since it doesn't serve that era), behind the key check:
 
 ```ts
 import { isLegacyRequest, LegacyServing } from '@cubicecho/mcp-host';
+import { protectedResourceMetadataUrl } from '@cubicecho/server-kit/http';
 import { createMcpHttpHandler, createMcpServer, isDiscoverRequest, refuseJsonRpc } from '@cubicecho/server-kit/mcp';
 
 const modern = createMcpHttpHandler(
   createMcpServer({ name: 'agents', version: version(), capabilities: { tools: {} }, register }),
   { legacy: LegacyServing.Reject },
 );
+// The door's protected-resource metadata, which mountProtectedResourceMetadata serves (06-http.md).
+const MCP_CHALLENGE = { resourceMetadata: protectedResourceMetadataUrl(`${serverUrl()}/mcp`), scopes: ['agents'] };
 
 router.post('/', express.json({ limit: HTTP_DEFAULTS.bodyLimit }), async (request, response) => {
   const headers = new Headers();
@@ -129,7 +132,7 @@ router.post('/', express.json({ limit: HTTP_DEFAULTS.bodyLimit }), async (reques
   const isLegacy = await isLegacyRequest(asked, request.body);
   const isAllowed = keyOf(request) !== undefined || (isLegacy === false && isDiscoverRequest(request.body));
   if (isAllowed === false) {
-    refuseJsonRpc(response, HttpStatus.Unauthorized, 'Send a workspace key.');
+    refuseJsonRpc(response, HttpStatus.Unauthorized, 'Send a workspace key.', MCP_CHALLENGE);
     return;
   }
   if (isLegacy) {

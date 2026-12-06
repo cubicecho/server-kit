@@ -14,7 +14,7 @@ Three libraries do the work, and the kit only names things the way every cubicec
 |---|---|
 | `@cubicecho/discovery-core` (^1.4) | Serving and fetching the GraphQL document, the one mDNS responder a process shares, and `fitInstanceName`, which the kit's instance name goes through. Never imported by a server |
 | `@cubicecho/graphql-mdns-discovery` | The GraphQL services document and `_graphql._tcp` |
-| `@cubicecho/mcp-discovery` (^1) | `_mcp._tcp`, one per endpoint (TXT v2: path, TLS, required header names), and `discoverServer`. No documents |
+| `@cubicecho/mcp-discovery` (^0.9) | `_mcp._tcp`, one per endpoint (TXT v2: path, TLS, required header names), and `discoverServer`. No documents |
 
 | Kit export | Entry | Builds |
 |---|---|---|
@@ -68,6 +68,7 @@ The MCP door has no document. A client that finds it on the LAN asks the door it
 
 - **It needs no key.** A generated door reads `contextFromRequest` only when a call runs, so it answers as it is. With `toolsFor` or `serverFor` the context is read first: give a caller without a key an anonymous context there, never an error.
 - **A key check in front of a door lets it through** with `isDiscoverRequest(body)` from `/mcp` (mcp.md), and refuses everything else without a key.
+- **How to get a key is keyless too.** The refusal carries `WWW-Authenticate: Bearer resource_metadata="…"`, and `/.well-known/oauth-protected-resource` (and `…/mcp`) names the server's authorization server and scope: mcp.md, "The 401 and protected-resource metadata".
 
 ## Announcing
 

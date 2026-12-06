@@ -1,6 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { pushSchema } from 'drizzle-kit/api-postgres';
-import { boolean, pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import { boolean, integer, pgTable, text, uuid } from 'drizzle-orm/pg-core';
 import { drizzle } from 'drizzle-orm/pglite';
 import { id, moment, timestamps } from '../columns/index.ts';
 
@@ -60,7 +60,31 @@ export const ssoProviders = pgTable('sso_providers', {
   registrationClientUri: text('registration_client_uri'),
   createdAt: moment('created_at').defaultNow(),
 });
-const schema = { users, sessions, accounts, verifications, ssoProviders };
+/** The api-key plugin's table. */
+export const apikeys = pgTable('apikeys', {
+  id: id(),
+  configId: text('config_id').notNull().default('default'),
+  name: text('name'),
+  start: text('start'),
+  referenceId: uuid('reference_id').notNull(),
+  prefix: text('prefix'),
+  key: text('key').notNull(),
+  refillInterval: integer('refill_interval'),
+  refillAmount: integer('refill_amount'),
+  lastRefillAt: moment('last_refill_at'),
+  enabled: boolean('enabled').default(true),
+  rateLimitEnabled: boolean('rate_limit_enabled').default(true),
+  rateLimitTimeWindow: integer('rate_limit_time_window'),
+  rateLimitMax: integer('rate_limit_max'),
+  requestCount: integer('request_count').default(0),
+  remaining: integer('remaining'),
+  lastRequest: moment('last_request'),
+  expiresAt: moment('expires_at'),
+  permissions: text('permissions'),
+  metadata: text('metadata'),
+  ...timestamps(),
+});
+const schema = { users, sessions, accounts, verifications, ssoProviders, apikeys };
 
 /** What `authPreset` takes as `tables`. */
 export const AUTH_TABLES = {
