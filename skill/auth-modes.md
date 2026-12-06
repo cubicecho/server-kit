@@ -2,7 +2,7 @@
 
 How a server offers `secure`, `trusted` and `off` with `/auth-mode`, read from its own prefixed variable, and what each mode changes in boot, the context, the doors and discovery.
 
-**Contents:** [The modes](#the-modes) · [Reading the mode](#reading-the-mode) · [Guards](#guards) · [The off mode](#the-off-mode) · [server/discover](#serverdiscover) · [Discovery and health](#discovery-and-health) · [Moving off SECURE_LOCAL_NET](#moving-off-secure_local_net)
+**Contents:** [The modes](#the-modes) · [Reading the mode](#reading-the-mode) · [Guards](#guards) · [The off mode](#the-off-mode) · [server/discover](#serverdiscover) · [The pairing window](#the-pairing-window) · [Discovery and health](#discovery-and-health) · [Moving off SECURE_LOCAL_NET](#moving-off-secure_local_net)
 
 ## The modes
 
@@ -17,7 +17,7 @@ How a server offers `secure`, `trusted` and `off` with `/auth-mode`, read from i
 
 - **`secure` is today's behaviour.** Nothing changes for a server that sets nothing.
 - **A multi-user server offers only `secure`** (ravocal): `offered: [AuthMode.Secure]`, and any other value refuses to boot.
-- **The pairing window for `trusted`** (open pairing for 10 minutes after boot) is cubicecho/server-kit#51, not this.
+- **`trusted` opens a pairing window**: for 10 minutes after boot, while no provider is paired, anyone on a private address may pair one (see [The pairing window](#the-pairing-window)).
 
 ## Reading the mode
 
@@ -96,10 +96,29 @@ app.all('/mcp', express.json({ limit: HTTP_DEFAULTS.bodyLimit }), gate, mcpHandl
 - **Why not always:** the 2026-07-28 spec treats `server/discover` as an ordinary request on a protected server (401 without a token), and its answer carries `instructions`, which can name tenant data. A server nobody found on the LAN gains nothing from answering it keylessly.
 - **Test a refusal by calling**: a modern client refused at discover fails `connect`; one let through fails its first real call.
 
+## The pairing window
+
+```ts
+// auth/pairing.ts, made once at boot
+import { createPairingWindow } from '@cubicecho/server-kit/auth-mode';
+
+export const pairing = createPairingWindow({
+  authMode,
+  startedAt: new Date(),
+  isPaired: () => hasOidcProvider(db), // the app's own: any provider, paired or from the environment
+});
+```
+
+- **It is how Heautou connects an app found on the LAN** (cubicecho/heautou#47): Heautou opens the app's pairing page (sso.md, "The app's pages"), and in `trusted` a person on the LAN confirms there without the app's admin, like Heautou's own first-admin setup.
+- **Only in `trusted`, only from a private address, only before the first pairing.** The window shuts at `PAIRING_DEFAULTS.openMinutes` (10) after boot, and at the first pairing for good: unpairing doesn't open it again, so changing a paired provider always needs the admin. In `secure` it admits nobody; in `off` there is nothing to pair.
+- **`isPaired` counts every provider**, from the environment too: a server with `OIDC_ISSUER` set has its provider already.
+- **The caller's address rides with `as`**, because better-auth asks `canPair` with a user and nothing else: `pairing.as(ctx.ip, () => gate.as(code, () => ctx.auth.api.pairOidcProvider(…)))`, and `canPair` asks `pairing.isAdmitted()` (sso.md, "Who may pair"). `ctx.ip` is `req.ip`, so set `trust proxy` behind a proxy (Guards).
+
 ## Discovery and health
 
 - **`graphqlEndpoint(names, { auth, authMode })`**: in `off` the services entry lists no headers and says `auth: "none"`.
 - **`createLanAdvertiser`'s `options()` takes `authMode`**: in `off` the `_mcp._tcp` record names no required headers. Neither TXT layout (mcp-discovery's v2, graphql-mdns-discovery's v1) has a key for the mode itself, so a LAN client learns `auth: none` from the services document, or by connecting. Adding a TXT key is a change to those libraries.
+- **`graphqlEndpoint(names, { pairPath })`** says where the pairing page is, so Heautou can find it; not in `off`. The LAN announcement carries it once graphql-mdns-discovery has a TXT key for it (cubicecho/graphql-mdns-discovery#9).
 - **`/healthz` reports the mode**: `checkHealth(db, version, log, authMode)` adds `authMode` (boot.md).
 
 ## Moving off SECURE_LOCAL_NET

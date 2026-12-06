@@ -125,12 +125,16 @@ export async function mayChangeSignIn(db: DB, userId: string | null, gate: Setup
   if (userId !== null && (await isAdmin(db, userId))) {
     return true;
   }
+  if (await pairing.isAdmitted()) {
+    return true;
+  }
   return (await hasUsers(db)) === false && gate.isAdmitted();
 }
 ```
 
 - **Whoever may set the instance up, while there are no accounts; only the admin after.** Otherwise a stranger could point sign-in at a provider of their own and, with accounts linked by address, sign in as anyone.
 - **The plugin asks `canPair` with a user and nothing else**, so `pairSso` runs the call as the caller: `gate.as(code, () => ctx.auth.api.pairOidcProvider(…))`, and `gate.isAdmitted()` answers for that code inside it. It says nothing about accounts, so `hasUsers` is still asked.
+- **In `trusted`, the pairing window admits a caller too** (auth-modes.md, "The pairing window"): `pairing.as(ctx.ip, () => gate.as(code, …))` around the same call. It shuts at the first pairing, so it never lets anyone change a paired provider.
 - `claimFirstAdmin` is one `UPDATE … WHERE NOT EXISTS (SELECT 1 FROM users WHERE is_admin)`, so two first sign-ins at once can't both claim it.
 
 ## sso/resolvers.ts: the app's GraphQL
@@ -167,6 +171,7 @@ extend type Mutation {
 - The login page renders a plain link per provider in `authConfig.ssoProviders`, to its `signInUrl`: a full-page navigation, absolute, because in development the server is not the app's origin.
 - `/auth/sso` reads `?token` and spends it **once** (a ref guard: strict mode runs effects twice), stores the bearer token and replaces the route with `/`. On failure it says the sign-in must be finished within a few minutes and only once, and links to `/login`.
 - The setup page, the step after it, and Settings paste a setup URL into `pairSso`.
+- **The pairing page** (its path is `graphqlEndpoint`'s `pairPath`, such as `/pair`) is what Heautou opens for an app it found on the LAN: `<app>/pair#setup=<setup URL>&issuer=<issuer>&name=<name>`. The fragment never reaches a server log. It checks the issuer against its discovery document, shows "Pair with <name> at <issuer>?" with a **Pair** button, and sends the setup URL to `pairSso` as the paste does, with the setup code field when the caller isn't the admin and the pairing window is shut. Reading and checking the fragment is cubicecho/better-auth-oidc-pairing#7.
 
 ## Testing
 

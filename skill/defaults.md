@@ -13,6 +13,7 @@ Every limit, timeout, size and lifetime a server uses is a member of a read-only
 | `LOCK_DEFAULTS` | how long to wait for another process to let go of the lock, and how often to look | `holdPostgresLock` | kit, `/lock` |
 | `AUTH_DEFAULTS` | session and link lifetimes | `authPreset`, `signInPlugins` | kit, `/auth` |
 | `SETUP_DEFAULTS` | how long an open setup lasts, the shortest setup code | `createSetupGate`, `setupProblem` | kit, `/auth` |
+| `PAIRING_DEFAULTS` | how long the trusted mode's pairing window stays open | `createPairingWindow` | kit, `/auth-mode` |
 | `RATE_LIMIT_DEFAULTS` | the sign-in throttle | `createRateLimiter` | kit, `/auth` |
 | `OPERATION_LIMIT_DEFAULTS` | page sizes, tokens, depth, aliases, cost | build-schema.ts, `useOperationLimits` | kit, `/graphql` |
 | `MCP_DEFAULTS` | selection depth, tool schema budgets | `toolOptions`, `checkMcpBudget` | kit, `/mcp` |
