@@ -1,6 +1,8 @@
 // RFC 9728: a server says, keylessly, what it is as an OAuth protected resource, and its 401s point at that.
 
 import type { Express, Response } from 'express';
+import { consoleLogger, type Logger } from '../log/logger.ts';
+import { serializeError } from '../log/serialize.ts';
 import { HttpStatus } from './status.ts';
 
 /** Where RFC 9728 puts a resource's metadata, before the resource's own path. */
@@ -127,11 +129,11 @@ export interface ProtectedResourceMountOptions {
    */
   paths?: readonly string[];
   /**
-   * Told why the authorization servers could not be read.
+   * Told why the authorization servers could not be read, as an `error`.
    *
-   * @defaultValue `console.error`
+   * @defaultValue `consoleLogger`
    */
-  log?: (message: string, error: unknown) => void;
+  log?: Logger;
 }
 
 /**
@@ -143,7 +145,7 @@ export interface ProtectedResourceMountOptions {
  * @throws TypeError when `serverUrl` or a door does not make an absolute http(s) URL.
  */
 export function mountProtectedResourceMetadata(app: Express, options: ProtectedResourceMountOptions): void {
-  const { serverUrl, paths = DOOR_PATHS, log = console.error } = options;
+  const { serverUrl, paths = DOOR_PATHS, log = consoleLogger } = options;
   const resources = [serverUrl, ...paths.map((path) => doorUrl(serverUrl, path))];
   for (const resource of resources) {
     const route = new URL(protectedResourceMetadataUrl(resource)).pathname;
@@ -153,7 +155,7 @@ export function mountProtectedResourceMetadata(app: Express, options: ProtectedR
         const authorizationServers = await options.authorizationServers();
         res.json(protectedResourceMetadata({ resource, authorizationServers, scopes: options.scopes }));
       } catch (error) {
-        log('[protected-resource] could not read the authorization servers:', error);
+        log.error('[protected-resource] could not read the authorization servers', { error: serializeError(error) });
         res.status(HttpStatus.ServiceUnavailable).json({ error: 'temporarily_unavailable' });
       }
     });
