@@ -45,6 +45,7 @@ export const graphqlApi = graphqlEndpoint(names, {
 - **`app` is the repository's name** and `title` what people call it. Both go into names other machines keep, so neither changes once a server has shipped.
 - **`endpoint` is the API's stable name**, the last part of its service name. Never a path, a port or a version.
 - **What's public names no data.** The services document, the TXT records and the `server/discover` answer (its `instructions` too) reach anyone, so they say what kind of thing the server is, never which agents or tables are behind it. `auth` and `mcpRequiredHeaders` say which header; the value is never in any of them. In the `off` auth mode pass `authMode` to `graphqlEndpoint` and the advertiser's options, and the entry says `auth: "none"` ([auth-modes.md](auth-modes.md), "Discovery and health").
+- **`pairPath` says where the OIDC pairing page is** (sso.md, "The app's pages"), when the server can be paired: the entry gets `pairing: { url }`, so Heautou can open it. A path only, never a token; left out in `off`.
 - `graphqlEndpoint`'s `fields` adds what only this server has, per request: its subscriptions (`{ url: `${origin.replace(/^http/, 'ws')}/graphql`, protocol: 'graphql-ws' }`), or a `schemaUrl`. It wins over the rest.
 - A server with several MCP doors or a door per record (mcp-router) announces them itself, with one mcp-discovery `createAdvertiser({ endpoints })` for all of them, each under its own instance name passed through `fitInstanceName`.
 

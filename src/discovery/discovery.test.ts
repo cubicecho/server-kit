@@ -100,6 +100,27 @@ describe('graphqlEndpoint in the off auth mode', () => {
   });
 });
 
+describe('graphqlEndpoint with a pairing page', () => {
+  const context = { origin: 'http://nas.lan:4000', endpointUrl: 'http://nas.lan:4000/graphql', request: {} as never };
+
+  it('says where the pairing page is, on the origin the client reached', async () => {
+    const service = await graphqlEndpoint(names, { pairPath: '/pair' }).service(context);
+    expect(service).toMatchObject({ pairing: { url: 'http://nas.lan:4000/pair' } });
+  });
+
+  it('says nothing about pairing without a pairPath, or in the off auth mode', async () => {
+    expect(await graphqlEndpoint(names).service(context)).not.toHaveProperty('pairing');
+    const off = graphqlEndpoint(names, { pairPath: '/pair', authMode: AuthMode.Off });
+    expect(await off.service(context)).not.toHaveProperty('pairing');
+  });
+
+  it('refuses a pairPath that would leave the server', () => {
+    for (const pairPath of ['pair', '//evil.example/pair', '/\\evil.example', 'https://evil.example/pair']) {
+      expect(() => graphqlEndpoint(names, { pairPath })).toThrow(TypeError);
+    }
+  });
+});
+
 describe('createLanAdvertiser', () => {
   /**
    * An advertiser whose announcements are recorded instead of sent.

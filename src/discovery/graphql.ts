@@ -11,6 +11,16 @@ import type { DiscoveryNames } from './names.ts';
 /** What the entry says for a server in the `off` auth mode. The document's entries are open, so it may say more. */
 const NO_AUTH = 'none';
 
+/**
+ * Whether a path stays on the origin it is resolved against: absolute, and not `//host`, which would leave it.
+ *
+ * @param path - The path.
+ * @returns true for `/pair`, false for `pair`, `//evil.example` or a URL.
+ */
+function isOwnPath(path: string): boolean {
+  return path.startsWith('/') && path.startsWith('//') === false && path.includes('\\') === false;
+}
+
 /** What a server's GraphQL entry says besides its names. */
 export interface GraphqlEndpointOptions {
   /**
@@ -42,6 +52,12 @@ export interface GraphqlEndpointOptions {
    */
   authMode?: AuthMode;
   /**
+   * Where the app's OIDC pairing page is, such as `/pair`, when it can be paired to a provider. The entry then carries
+   * `pairing: { url }` on the origin the client reached, so a provider such as Heautou can open it. Left out in `off`,
+   * which has nothing to pair.
+   */
+  pairPath?: string;
+  /**
    * Anything else the entry says, read per request, such as its subscriptions or `schemaUrl`. It wins over the rest.
    *
    * @param context - The request's origin and the API's URL on it.
@@ -55,11 +71,25 @@ export interface GraphqlEndpointOptions {
  * @param names - The server's names, from `discoveryNames`.
  * @param [options] - The path, the endpoint's name, and what the entry says.
  * @returns The entry, for `graphqlDiscoveryMiddleware(() => [entry])`.
+ * @throws TypeError when `pairPath` is not a path on the server's own origin.
  */
 export function graphqlEndpoint(names: DiscoveryNames, options: GraphqlEndpointOptions = {}): AdvertisedGraphqlApi {
-  const { path = DEFAULT_GRAPHQL_PATH, endpoint = 'graphql', version, description, auth, authMode, fields } = options;
+  const {
+    path = DEFAULT_GRAPHQL_PATH,
+    endpoint = 'graphql',
+    version,
+    description,
+    auth,
+    authMode,
+    pairPath,
+    fields,
+  } = options;
   const isOpen = authMode === AuthMode.Off;
   const headers = isOpen ? undefined : authHeaders(auth);
+  if (pairPath !== undefined && isOwnPath(pairPath) === false) {
+    throw new TypeError(`pairPath must be a path on the server, such as /pair, not ${JSON.stringify(pairPath)}.`);
+  }
+  const pairs = pairPath !== undefined && isOpen === false;
   return {
     path,
     service: (context) => ({
@@ -69,6 +99,7 @@ export function graphqlEndpoint(names: DiscoveryNames, options: GraphqlEndpointO
       ...(description === undefined ? {} : { description }),
       ...(headers === undefined ? {} : { headers }),
       ...(isOpen ? { auth: NO_AUTH } : {}),
+      ...(pairs ? { pairing: { url: new URL(pairPath, context.origin).href } } : {}),
       ...fields?.(context),
     }),
   };

@@ -60,11 +60,26 @@ app.use(authModeGuards({ mode: authMode, allowedHosts: () => [serverUrl(), ...na
 - Keep Yoga's CSRF protection on in every mode.
 - `isNetworkTrusted(mode)` is true for `trusted` and `off`.
 
+## The pairing window
+
+```ts
+import { createPairingWindow } from '@cubicecho/server-kit/auth-mode';
+
+export const pairing = createPairingWindow({ authMode, startedAt: new Date(), isPaired: () => hasOidcProvider(db) });
+// canPair: admin, or the pairing window, or the setup gate while there are no accounts
+// pairSso: pairing.as(ctx.ip, () => gate.as(code, () => ctx.auth.api.pairOidcProvider(…)))
+```
+
+- `createPairingWindow({ authMode, startedAt, isPaired }, overrides?, now?)` lets someone on the LAN pair an OIDC provider without the admin, in `trusted` only, for `PAIRING_DEFAULTS.openMinutes` (10) after `startedAt`, while `isPaired()` says false. In `secure` and `off`, `endsAt` is null and it admits nobody.
+- `as(ip, run)` runs `run` as a caller from `ip` (`req.ip`, which honors `trust proxy`); `isAdmitted()` answers for that caller inside it, however deep, as `SetupGate.isAdmitted()` does. better-auth asks `canPair` with a user and nothing else, which is why the address travels this way.
+- `isAdmitted()` is false for a public address or none, outside `as`, after `endsAt`, and once `isPaired()` has said true: the window shuts at the first pairing and stays shut when the provider is unpaired, so changing a paired provider always needs the admin. It asks `isPaired` only for a caller it would otherwise admit.
+
 ## Elsewhere in the kit
 
 - `/mcp`'s `createDiscoverGate({ authMode, isAnnouncing, isCaller, message, challenge? })` goes in front of a generated door (07-mcp.md): a keyless `server/discover` passes in `off`, and in `trusted` while `isAnnouncing()`; one with a valid credential passes; the rest get a 401 with the challenge (none in `off`).
 - `/http`'s `checkHealth(db, version, log, authMode)` adds `authMode` to `/healthz`.
 - `/discovery`'s `graphqlEndpoint(names, { authMode })` lists no headers and says `auth: "none"` in `off`; `createLanAdvertiser`'s `options().authMode` drops the `_mcp._tcp` record's required headers in `off`. Neither TXT layout has a key for the mode.
+- `/discovery`'s `graphqlEndpoint(names, { pairPath })` adds `pairing: { url }` to the services entry, except in `off` (09-discovery.md).
 
 ## Moving off SECURE_LOCAL_NET
 
