@@ -27,6 +27,10 @@
       "types": "./dist/auth/index.d.ts",
       "import": "./dist/auth/index.js"
     },
+    "./auth-mode": {
+      "types": "./dist/auth-mode/index.d.ts",
+      "import": "./dist/auth-mode/index.js"
+    },
     "./columns": {
       "types": "./dist/columns/index.d.ts",
       "import": "./dist/columns/index.js"

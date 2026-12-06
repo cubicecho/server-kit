@@ -4,8 +4,12 @@ import {
   type GraphqlServiceContext,
   type GraphqlServiceDraft,
 } from '@cubicecho/graphql-mdns-discovery';
+import { AuthMode } from '../auth-mode/mode.ts';
 import { authHeaders } from './headers.ts';
 import type { DiscoveryNames } from './names.ts';
+
+/** What the entry says for a server in the `off` auth mode. The document's entries are open, so it may say more. */
+const NO_AUTH = 'none';
 
 /** What a server's GraphQL entry says besides its names. */
 export interface GraphqlEndpointOptions {
@@ -31,6 +35,13 @@ export interface GraphqlEndpointOptions {
    */
   auth?: string;
   /**
+   * The server's auth mode. In `off` the entry lists no headers, whatever `auth` says, and carries `auth: "none"`, so a
+   * client knows to connect with the bare URL.
+   *
+   * @defaultValue `secure`
+   */
+  authMode?: AuthMode;
+  /**
    * Anything else the entry says, read per request, such as its subscriptions or `schemaUrl`. It wins over the rest.
    *
    * @param context - The request's origin and the API's URL on it.
@@ -46,8 +57,9 @@ export interface GraphqlEndpointOptions {
  * @returns The entry, for `graphqlDiscoveryMiddleware(() => [entry])`.
  */
 export function graphqlEndpoint(names: DiscoveryNames, options: GraphqlEndpointOptions = {}): AdvertisedGraphqlApi {
-  const { path = DEFAULT_GRAPHQL_PATH, endpoint = 'graphql', version, description, auth, fields } = options;
-  const headers = authHeaders(auth);
+  const { path = DEFAULT_GRAPHQL_PATH, endpoint = 'graphql', version, description, auth, authMode, fields } = options;
+  const isOpen = authMode === AuthMode.Off;
+  const headers = isOpen ? undefined : authHeaders(auth);
   return {
     path,
     service: (context) => ({
@@ -56,6 +68,7 @@ export function graphqlEndpoint(names: DiscoveryNames, options: GraphqlEndpointO
       ...(version === undefined ? {} : { version }),
       ...(description === undefined ? {} : { description }),
       ...(headers === undefined ? {} : { headers }),
+      ...(isOpen ? { auth: NO_AUTH } : {}),
       ...fields?.(context),
     }),
   };

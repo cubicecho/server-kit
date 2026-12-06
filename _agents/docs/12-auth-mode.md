@@ -1,0 +1,71 @@
+# Auth modes
+
+`@cubicecho/server-kit/auth-mode` is how much a server asks of a caller: `secure` (the default), `trusted` or `off`. It needs `zod`, an optional peer. The kit reads no environment: each app reads its own prefixed variable (`NOTES_AUTH_MODE`) and passes the value, so one shared `.env` can set each app apart, and a stray `AUTH_MODE=off` opens nothing.
+
+- [Boot](#boot)
+- [The off mode](#the-off-mode)
+- [Guards](#guards)
+- [Elsewhere in the kit](#elsewhere-in-the-kit)
+- [Moving off SECURE_LOCAL_NET](#moving-off-secure_local_net)
+
+| Mode | Credentials | Plain http | Keyless `server/discover` | Client addresses |
+|---|---|---|---|---|
+| `secure` | Required | Warned about at boot for a public URL | Refused (401) | Any |
+| `trusted` | Required | Fine | Answered while the server announces on the LAN | Loopback and private only |
+| `off` | None: a call without one acts as the owner | Fine | Answered | Loopback and private only; refuses to boot on a public bind |
+
+## Boot
+
+```ts
+import { checkAuthMode, parseAuthMode, warnStrayAuthVariables } from '@cubicecho/server-kit/auth-mode';
+
+const VARIABLE = 'NOTES_AUTH_MODE';
+warnStrayAuthVariables(process.env, VARIABLE, log);
+const authMode = parseAuthMode(process.env[VARIABLE], { variable: VARIABLE });
+checkAuthMode({ mode: authMode, variable: VARIABLE, listenHost: HOST, serverUrl: SERVER_URL, log });
+```
+
+- `parseAuthMode(value, { variable, offered? })` reads unset and empty as `secure`. Anything that is not a mode, or a mode not in `offered`, throws `AuthModeError`, naming the variable and the allowed values; it never falls back. A multi-user server passes `offered: [AuthMode.Secure]`.
+- `AuthModeError` is a `DatabaseBootError`, so boot prints it as a sentence.
+- `authModeSchema` is the zod schema behind it (default `secure`), for an app that parses its whole environment with zod. `AuthMode` (`Secure`, `Trusted`, `Off`), `AUTH_MODES` and `DEFAULT_AUTH_MODE` name the values.
+- `warnStrayAuthVariables(env, variable, log?)` warns once each when an unprefixed `AUTH_MODE` or the retired `SECURE_LOCAL_NET` is set, since neither does anything. The app passes its env object; the kit never reads `process.env`.
+- `checkAuthMode({ mode, variable, listenHost?, serverUrl, log? })` logs the mode through `log`, a `Logger` (11-log.md), `consoleLogger` unless given: an `info` in `secure`, a `warn` in `trusted` and `off`, each with `authMode` in its fields. It warns about a plain-http `serverUrl` that is not loopback in `secure`, and in `off` throws `AuthModeError` unless the server listens on loopback or a private address. A wildcard bind (no host, `0.0.0.0`, `::`) passes only when every interface's address is private, as in a container on a bridge network.
+- `isPrivateAddress(ip)` is true for 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, ::1, fc00::/7 and fe80::/10, IPv4-mapped forms included, and false for any name. `isPrivateListen(host)` is the bind check above.
+
+## The off mode
+
+```ts
+import { ownerWhenKeyless } from '@cubicecho/server-kit/auth-mode';
+
+const contextFor = ownerWhenKeyless(appContextFor, { authMode, owner: () => ownerContext(db) });
+// Yoga: context: ({ request }) => contextFor(request.headers, ip)
+// /mcp: contextFromRequest(contextFor)
+```
+
+- `ownerWhenKeyless(contextFor, { authMode, owner, isCredentialed? })` returns the app's factory as it is outside `off`. In `off`, a call with no credential gets `owner(ip)`: the owner's principal as the app builds it for a signed-in owner, so graphql-casl lets it through. A credential that is sent still goes to the app's factory, so a bad one is refused as in every mode.
+- `hasCredential(headers)` is the default `isCredentialed`: a non-empty `Authorization`, or a better-auth session cookie (`…session_token`, any prefix).
+- `/mcp`'s `contextFromRequest(contextFor, { authMode, owner })` wraps the factory the same way, for a door whose factory isn't already wrapped.
+- **No 401 and no metadata in `off`**: leave `mountProtectedResourceMetadata` and every `WWW-Authenticate` out (06-http.md), so an MCP client connects with the bare URL.
+
+## Guards
+
+```ts
+import { authModeGuards } from '@cubicecho/server-kit/auth-mode';
+
+app.use(authModeGuards({ mode: authMode, allowedHosts: () => [serverUrl(), ...names], allowedOrigins: () => origins }));
+```
+
+- `authModeGuards({ mode, allowedHosts, allowedOrigins, reject? })` is one middleware, which only calls `next` in `secure`. In `trusted` and `off` it runs `createClientAddressMiddleware`, then `/http`'s `createHostMiddleware` and `createOriginMiddleware`, each refusing with 403 (`sendForbidden`, or `reject`).
+- `createClientAddressMiddleware(reject?)` refuses a `req.ip` that is not loopback or private. `req.ip` honors `trust proxy`: set it to the proxy, never `true` on a port the internet reaches.
+- Keep Yoga's CSRF protection on in every mode.
+- `isNetworkTrusted(mode)` is true for `trusted` and `off`.
+
+## Elsewhere in the kit
+
+- `/mcp`'s `createDiscoverGate({ authMode, isAnnouncing, isCaller, message, challenge? })` goes in front of a generated door (07-mcp.md): a keyless `server/discover` passes in `off`, and in `trusted` while `isAnnouncing()`; one with a valid credential passes; the rest get a 401 with the challenge (none in `off`).
+- `/http`'s `checkHealth(db, version, log, authMode)` adds `authMode` to `/healthz`.
+- `/discovery`'s `graphqlEndpoint(names, { authMode })` lists no headers and says `auth: "none"` in `off`; `createLanAdvertiser`'s `options().authMode` drops the `_mcp._tcp` record's required headers in `off`. Neither TXT layout has a key for the mode.
+
+## Moving off SECURE_LOCAL_NET
+
+`SECURE_LOCAL_NET=true` (open to the local network) becomes `<APP>_AUTH_MODE=off`, with the server listening on loopback or a private address. `SECURE_LOCAL_NET=false` or unset becomes nothing: `secure` is the default. Delete every read of `SECURE_LOCAL_NET`, add `warnStrayAuthVariables` so a leftover one is reported, and say in the release notes which variable the server now reads.

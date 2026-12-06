@@ -3,11 +3,13 @@ export {
   createMcpServer,
   currentNodeRequest,
   type HostRequestContext,
+  isKeylessDiscover,
   type McpExtension,
   MODERN_PROTOCOL_VERSION,
   SUPPORTED_PROTOCOL_VERSIONS,
 } from '@cubicecho/mcp-host';
 export { MCP_DEFAULTS, type McpSettings } from './defaults.ts';
+export { createDiscoverGate, type DiscoverGateOptions } from './discover-gate.ts';
 export {
   isDiscoverRequest,
   isJsonRpcResponse,
