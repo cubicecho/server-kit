@@ -57,11 +57,11 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 | `@cubicecho/better-auth-oidc-pairing` | ^1.2.1 |
 | `@cubicecho/graphql-better-auth` | ^1.1 |
 | `@vantreeseba/graphql-casl` | ^1.12 |
-| `@cubicecho/graphql-mcp` (with `/mcp`) | ^4 |
+| `@cubicecho/graphql-mcp` (with `/mcp`) | ^4.1 |
 | `@cubicecho/mcp-host` (with `/mcp`; a hand-written door, `McpQuestions`, `McpCalls`) | ^1.3 |
-| `@cubicecho/mcp-discovery` (to announce an MCP door) | ^0.9 |
+| `@cubicecho/mcp-discovery` (to announce an MCP door) | ^0.10 |
 | `@cubicecho/graphql-mdns-discovery` | ^1.2 |
-| `@cubicecho/discovery-core` (with `/discovery`, for the instance name; both discovery libraries use it too) | ^1.4, one copy |
+| `@cubicecho/discovery-core` (with `/discovery`, for the instance name; both discovery libraries use it too) | ^1.5, one copy |
 | `bonjour-service` (to announce or look) | ^1.4 |
 | `zod` | ^4.6.5 (with `/names` and `/auth-mode`, a peer from it) |
 | `nodemailer` (an optional dependency) | ^10 |

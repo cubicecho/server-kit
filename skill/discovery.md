@@ -12,9 +12,9 @@ Three libraries do the work, and the kit only names things the way every cubicec
 
 | Package | Does |
 |---|---|
-| `@cubicecho/discovery-core` (^1.4) | Serving and fetching the GraphQL document, the one mDNS responder a process shares, and `fitInstanceName`, which the kit's instance name goes through. Never imported by a server |
+| `@cubicecho/discovery-core` (^1.5) | Serving and fetching the GraphQL document, the one mDNS responder a process shares, and `fitInstanceName`, which the kit's instance name goes through. Never imported by a server |
 | `@cubicecho/graphql-mdns-discovery` | The GraphQL services document and `_graphql._tcp` |
-| `@cubicecho/mcp-discovery` (^0.9) | `_mcp._tcp`, one per endpoint (TXT v2: path, TLS, required header names), and `discoverServer`. No documents |
+| `@cubicecho/mcp-discovery` (^0.10) | `_mcp._tcp`, one per endpoint (TXT v2: path, TLS, required header names), and `discoverServer`. No documents |
 
 | Kit export | Entry | Builds |
 |---|---|---|
@@ -22,7 +22,7 @@ Three libraries do the work, and the kit only names things the way every cubicec
 | `graphqlEndpoint(names, …)` | `/discovery` | The server's entry in its GraphQL services document |
 | `createLanAdvertiser(…)` | `/discovery` | One `sync()` and one `close()` for both announcements |
 
-**Install** `@cubicecho/graphql-mdns-discovery` and `@cubicecho/discovery-core` (^1.4) for `/discovery`, `@cubicecho/mcp-discovery` too when the server announces an MCP door, and `bonjour-service` when it announces or looks. A server without an MCP door never loads mcp-discovery: the advertiser imports it only when given an `mcpPath`. `bonjour-service` is loaded on the first announcement.
+**Install** `@cubicecho/graphql-mdns-discovery` and `@cubicecho/discovery-core` (^1.5) for `/discovery`, `@cubicecho/mcp-discovery` too when the server announces an MCP door, and `bonjour-service` when it announces or looks. A server without an MCP door never loads mcp-discovery: the advertiser imports it only when given an `mcpPath`. `bonjour-service` is loaded on the first announcement.
 
 **One copy of discovery-core.** Both libraries depend on it. Its errors are `instanceof`-checked across the two, and its responder is one per copy: two copies are two responders, and stopping one sends a goodbye that takes the other's address records with it. `npm ls @cubicecho/discovery-core` shows one version, deduped.
 
