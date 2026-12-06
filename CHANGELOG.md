@@ -1,3 +1,10 @@
+# [0.25.0](https://github.com/cubicecho/server-kit/compare/v0.24.1...v0.25.0) (2026-12-06)
+
+
+### Features
+
+* pairing page in the services document, and the trusted mode's pairing window ([2d6a386](https://github.com/cubicecho/server-kit/commit/2d6a3862abed28a3cd9a6812af8f2b62f333dcd6)), closes [cubicecho/heautou#47](https://github.com/cubicecho/heautou/issues/47) [cubicecho/graphql-mdns-discovery#9](https://github.com/cubicecho/graphql-mdns-discovery/issues/9) [#51](https://github.com/cubicecho/server-kit/issues/51)
+
 ## [0.24.1](https://github.com/cubicecho/server-kit/compare/v0.24.0...v0.24.1) (2026-12-06)
 
 
