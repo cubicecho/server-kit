@@ -1,3 +1,10 @@
+## [0.24.1](https://github.com/cubicecho/server-kit/compare/v0.24.0...v0.24.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **deps:** take graphql-mcp 4.1, mcp-discovery 0.10 and discovery-core 1.5 ([5737a25](https://github.com/cubicecho/server-kit/commit/5737a257cf65516a03c7ad9c1d89a055d1179880)), closes [graphql-mcp#37](https://github.com/graphql-mcp/issues/37)
+
 # [0.24.0](https://github.com/cubicecho/server-kit/compare/v0.23.0...v0.24.0) (2026-12-06)
 
 
