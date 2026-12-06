@@ -14,14 +14,14 @@ app.use(graphqlDiscoveryMiddleware(() => [graphqlEndpoint(names, { version, auth
 const advertiser = createLanAdvertiser({
   isWanted: () => settings.mdnsAdvertise,
   options: () => ({ name: names.instance, port, mcpPath: '/mcp', mcpRequiredHeaders: ['Authorization'] }),
-  log: (message) => console.log(`[discovery] ${message}`),
+  log, // the server's Logger (11-log.md); left out, consoleLogger
 });
 server.listen(port, '0.0.0.0', () => void advertiser.sync());
 ```
 
 - `discoveryNames({ app, title, host?, repository? })` gives `instance` (`Shop on nas`), `slug`, `repository` (`https://github.com/cubicecho/<app>`) and `serviceName(endpoint)` (`io.github.cubicecho.shop.nas/<endpoint>`). `host` is `os.hostname()` unless given. `instance` goes through discovery-core's `fitInstanceName`, so it is one DNS label, as mDNS needs: a dot becomes `-` (`Shop on nas.lan` is `Shop on nas-lan`), and a name over 63 bytes is cut and ends in `~` and 6 hex characters of its hash. Both announcements go out under it, and a server that watches the network skips its own by it.
 - `graphqlEndpoint(names, { path?, endpoint?, version?, description?, auth?, fields? })` is one entry for `graphqlDiscoveryMiddleware`. `path` is `/graphql` and `endpoint` `graphql` unless given. `auth` describes the `Authorization` header; the value is never in the document. `fields(context)` adds per-request fields, such as subscriptions, and wins over the rest.
-- `createLanAdvertiser({ isWanted, options, log, announce? })` announces `_graphql._tcp` and, when `options()` has an `mcpPath`, `_mcp._tcp`, under one name and port. `isWanted` is read on every `sync()`, `options` when an announcement starts. A failed announcement is logged and retried on the next `sync()`. It loads mcp-discovery only to announce an MCP door, and logs how to install it when it is missing. `announce` replaces each type's announcer, for tests.
+- `createLanAdvertiser({ isWanted, options, log?, announce? })` announces `_graphql._tcp` and, when `options()` has an `mcpPath`, `_mcp._tcp`, under one name and port. `isWanted` is read on every `sync()`, `options` when an announcement starts. `log` is a `Logger` (11-log.md), `consoleLogger` unless given: an announcement that starts or stops is an `info`, one that fails a `warn` with the error, through `serializeError`, in `error`, each with `service` (`GraphQL` or `MCP`). A failed announcement is retried on the next `sync()`. It loads mcp-discovery only to announce an MCP door, and the error says how to install it when it is missing. `announce` replaces each type's announcer, for tests.
 - `mcpRequiredHeaders` names the headers the MCP door needs for a call, such as `['Authorization']`, and goes into `_mcp._tcp`'s TXT record. Names only: the announcement is public, and never carries a value. Leave it out for a door anyone may call. A name that isn't a valid header name makes the `_mcp._tcp` announcement fail; that is only logged, and `_graphql._tcp` goes out as usual.
 - `close()` stops both. Call it first in `stopOnSignals`'s `before`.
 - The kit reads no environment: where the switch lives is the app's choice.

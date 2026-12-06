@@ -14,5 +14,5 @@ checkPostgresVersion({ root: resolve(import.meta.dirname, '../../../..') });
 ```
 
 - `checkSchemaConventions` checks ids, join tables, time zones and foreign-key indexes, one test per table. `derived` and `legacyIds` excuse a table from the id rule, by SQL name with the reason, and an exception nothing needs fails.
-- `checkPostgresVersion` fails unless both compose files and CI run one major, 18 or later, and PGlite is not behind it. PGlite ahead is a warning, printed with `console.warn` or the `log` given as its second argument. Its test has 30 s, since it starts PGlite, which takes longer than Vitest's 5 s default while other files run.
+- `checkPostgresVersion` fails unless both compose files and CI run one major, 18 or later, and PGlite is not behind it. PGlite ahead is a `warn` through the `Logger` given as its second argument (11-log.md), or `consoleLogger`. Its test has 30 s, since it starts PGlite, which takes longer than Vitest's 5 s default while other files run.
 - `schemaProblems`, `postgresProblems` and `mcpProblems(tools, overrides?)` return the findings for another runner, or for a check of the server's own. `checkMcpBudget` is in 07-mcp.md.

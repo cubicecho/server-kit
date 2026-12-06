@@ -9,7 +9,7 @@ import { createYoga } from 'graphql-yoga';
 const yoga = createYoga({
   schema,
   graphqlEndpoint: '/graphql',
-  logging: graphqlLogger,
+  logging: graphqlLogger(log),
   requestId: REQUEST_ID,
   plugins: [useOperationLimits(), useIntrospectionGate({ allow: (request) => isPerson(request) })],
 });
@@ -28,6 +28,6 @@ const yoga = createYoga({
 - `parseOrThrow(schema, value, label?)` takes a zod 4 schema and throws `BAD_USER_INPUT` naming the first issue's field (`transport.url: Invalid URL`), or `Install is invalid (transport.url: Invalid URL).` with a label. `extensions.detail` lists every issue, `path: message` each, joined with `; `, for a form that marks each field. `Parser` and `Issue` are the types it takes.
 - `requireAuth(context)` returns `context.userId`, or throws `UNAUTHENTICATED`.
 - `errorMessage(error)` reads any caught value for a log line or a wrapped error: each message in its `cause` chain, outermost first, joined with `: `, each said once. An `AggregateError` with no message gives its errors' messages; an `Error` with none, its `code` or name. It reads messages only, never a driver's `detail` or a query's parameters. Not for a client: one reads a coded error with a message you wrote.
-- `graphqlLogger` prints a masked error once, with its path, its cause and the stack. A failed query is printed without its parameters or the driver's `detail`, whether it is a cause, a `GraphQLError`'s `originalError`, or repeated in a wrapper's message. A driver's own Postgres error, with no drizzle around it, is printed the same way: its message and code, never its `detail` or parameters.
-- `REQUEST_ID` gives each request an id of the server's own. It is in the log line of a masked error and in the `x-request-id` response header.
+- `graphqlLogger(log?)` builds Yoga's logger on a `Logger` (11-log.md), `consoleLogger` unless given. It passes warnings and errors only, whatever `LOG_LEVEL` and `DEBUG` say, at the same level, tagged `[graphql]`, with `requestId`. A masked error is one `error` line, with its `path` and its cause, through `serializeError` (11-log.md), in `error`. No other attribute is passed on, so operation variables never are. A failed query is described without its parameters or the driver's `detail`, whether it is a cause, a `GraphQLError`'s `originalError`, or repeated in a wrapper's message. A driver's own Postgres error, with no drizzle around it, is printed the same way: its message and code, never its `detail` or parameters.
+- `REQUEST_ID` gives each request an id of the server's own. It is the `requestId` of a masked error's line and in the `x-request-id` response header.
 - In tests, alias `graphql` to `node_modules/graphql/index.js`: Vitest otherwise loads its two builds.

@@ -76,12 +76,14 @@ In index.ts, after the app is built:
 
 ```ts
 import { createLanAdvertiser } from '@cubicecho/server-kit/discovery';
+import { log } from './core/log.ts';
 import { names } from './discovery/endpoints.ts';
 
 const advertiser = createLanAdvertiser({
   isWanted: mdnsAdvertise,
   options: () => ({ name: names.instance, port: port(), mcpPath: '/mcp', mcpRequiredHeaders: ['Authorization'] }),
-  log: (message) => console.log(`[discovery] ${message}`),
+  // The server's Logger (boot.md, "Logging"). Left out, the lines go to the console.
+  log,
 });
 const server = app.listen(port(), LISTEN_HOST, () => {
   // After listen, so a watcher that finds the announcement can already reach the server.

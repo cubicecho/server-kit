@@ -51,6 +51,10 @@
       "types": "./dist/lock/index.d.ts",
       "import": "./dist/lock/index.js"
     },
+    "./log": {
+      "types": "./dist/log/index.d.ts",
+      "import": "./dist/log/index.js"
+    },
     "./mcp": {
       "types": "./dist/mcp/index.d.ts",
       "import": "./dist/mcp/index.js"

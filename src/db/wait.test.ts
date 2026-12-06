@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { recordingLogger } from '../log/recorder.fixture.ts';
 import { coded } from './errors.fixture.ts';
 import { errorCode } from './errors.ts';
 import { waitForDatabase } from './wait.ts';
@@ -25,27 +26,38 @@ function flaky(failures: unknown[]) {
 describe('waitForDatabase', () => {
   it('resolves at once when Postgres answers', async () => {
     const db = flaky([]);
-    await waitForDatabase(db, FAST, () => {});
+    await waitForDatabase(db, FAST, recordingLogger());
     expect(db.execute).toHaveBeenCalledTimes(1);
   });
 
   it('retries while Postgres is still starting, reading the code Drizzle wraps', async () => {
     const db = flaky([coded('ECONNREFUSED'), new Error('Failed query', { cause: coded('57P03') })]);
-    const log = vi.fn();
+    const log = recordingLogger();
     await waitForDatabase(db, FAST, log);
     expect(db.execute).toHaveBeenCalledTimes(3);
-    expect(log).toHaveBeenCalledTimes(2);
+    expect(log.lines).toEqual([
+      {
+        level: 'warn',
+        message: '[db] Postgres is not answering yet (ECONNREFUSED), retrying in 1 ms',
+        fields: { code: 'ECONNREFUSED', delayMs: 1 },
+      },
+      {
+        level: 'warn',
+        message: '[db] Postgres is not answering yet (57P03), retrying in 2 ms',
+        fields: { code: '57P03', delayMs: 2 },
+      },
+    ]);
   });
 
   it('does not wait on a failure that waiting will not cure', async () => {
     const wrongPassword = coded('28P01');
-    await expect(waitForDatabase(flaky([wrongPassword]), FAST, () => {})).rejects.toBe(wrongPassword);
+    await expect(waitForDatabase(flaky([wrongPassword]), FAST, recordingLogger())).rejects.toBe(wrongPassword);
   });
 
   it('gives up with the last error once the time is up', async () => {
     const refused = coded('ECONNREFUSED');
     const db = flaky([refused, refused]);
-    await expect(waitForDatabase(db, { ...FAST, connectTimeoutMs: 0 }, () => {})).rejects.toBe(refused);
+    await expect(waitForDatabase(db, { ...FAST, connectTimeoutMs: 0 }, recordingLogger())).rejects.toBe(refused);
     expect(db.execute).toHaveBeenCalledTimes(1);
   });
 });

@@ -2,6 +2,8 @@ import type { Server } from 'node:http';
 import { discoverOAuthProtectedResourceMetadata } from '@modelcontextprotocol/client';
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { serializeError } from '../log/index.ts';
+import { recordingLogger } from '../log/recorder.fixture.ts';
 import {
   bearerChallenge,
   HttpStatus,
@@ -136,7 +138,7 @@ describe('mountProtectedResourceMetadata', () => {
   });
 
   it('answers 503 and logs when the authorization servers cannot be read', async () => {
-    const log = vi.fn();
+    const log = recordingLogger();
     const app = express();
     const port = await listen(app);
     const failure = new Error('db down');
@@ -147,7 +149,13 @@ describe('mountProtectedResourceMetadata', () => {
     });
     const answer = await fetch(`${port}/.well-known/oauth-protected-resource`);
     expect(answer.status).toBe(HttpStatus.ServiceUnavailable);
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('authorization servers'), failure);
+    expect(log.lines).toEqual([
+      {
+        level: 'error',
+        message: '[protected-resource] could not read the authorization servers',
+        fields: { error: serializeError(failure) },
+      },
+    ]);
   });
 });
 

@@ -11,7 +11,7 @@ How an existing server moves onto `@cubicecho/server-kit`, how a server takes a 
    - `not()` is typed `SQL | undefined`: where a function must return `SQL`, write `not(x) ?? <fail-closed SQL>`, never a cast.
    - Date columns and their filters are the `Date` scalar, so a hand-written field that takes a day takes `Date` too; a bad day is refused as `DRIZZLE_INVALID_INPUT_VALUE`.
    - Scalars come from `@vantreeseba/drizzle-graphql`, not graphql-scalars (the `cubicecho-backend` skill's schema.md).
-2. **Yoga 6.** It breaks a hand-written logger, which `graphqlLogger` replaces (graphql.md).
+2. **Yoga 6.** It breaks a hand-written logger, which `graphqlLogger(log)` replaces (graphql.md).
 3. **Vitest 5**, with Storybook 10.6.9 and `@vitest/browser-*` 5 beside it where the app has them.
 4. **better-auth ^1.7.28**, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing`, all three even with `oidc: false`.
 
@@ -22,7 +22,8 @@ Then replace the server's own copies, one concern per commit, with only that con
 | The server has its own | Replace with | Then |
 |---|---|---|
 | shutdown, health, static, OIDC redirect modules | `/http`: `stopOnSignals`, `checkHealth`, `createStaticHandler`, `mountAuthRedirects` | delete them (boot.md) |
-| a hand-written Yoga logger, an `x-request-id` handler | `graphqlLogger`, `REQUEST_ID` | |
+| a hand-written Yoga logger, an `x-request-id` handler | `graphqlLogger(log)`, `REQUEST_ID` | |
+| a log function or pino wrapper passed to each kit call | one `Logger` from `/log`, such as `fromPino(logger)` | boot.md, "Logging" |
 | error helpers, an error-code list, `(error as Error).message` | `ErrorCode` and the helpers, `errorMessage` | graphql.md |
 | a `fallbackError` written out for `applyPermissions` | `refuseField` | graphql.md |
 | depth or cost plugins | `useOperationLimits()`, and `limits` with `complexity: true` in buildSchema | graphql.md |
@@ -57,7 +58,7 @@ Where the server diverges from the rest of the standard (layout, tenancy, deploy
 The kit's own rules are in its `AGENTS.md`. The ones a server author meets:
 
 - One entry per folder, and an entry imports only its own peers, so a server that skips `/mcp` never installs graphql-mcp.
-- No `process.env`, no `process.exit` but in `stopOnSignals`, and no logging but through a `log` parameter: the server decides all three.
+- No `process.env`, no `process.exit` but in `stopOnSignals`, and no logging but through a `log` parameter, a `Logger`: the server decides all three.
 - A failure an operator can fix is a `DatabaseBootError` whose message says how, and never holds a credential.
 - A new dependency or peer, a change to a peer range, or a higher `MIN_POSTGRES_MAJOR` is asked about first.
 - An API change updates its page in `_agents/docs/` and the file of this skill that uses it.

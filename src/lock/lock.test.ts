@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { recordingLogger } from '../log/recorder.fixture.ts';
 import {
   DatabaseLockError,
   DatabaseLockErrorCode,
@@ -63,7 +64,7 @@ class FakeSession extends EventEmitter implements LockSession {
  */
 function hold(session: LockSession, options: Partial<LockOptions> = {}) {
   const onLost = vi.fn();
-  const log = vi.fn();
+  const log = recordingLogger();
   const promise = holdPostgresLock(session, { app: 'demo', key: 'demo', onLost, log, ...FAST, ...options });
   return { promise, onLost, log };
 }
@@ -77,7 +78,7 @@ describe('holdPostgresLock', () => {
     await release();
     expect(session.endCount).toBe(1);
     expect(onLost).not.toHaveBeenCalled();
-    expect(log).not.toHaveBeenCalled();
+    expect(log.lines).toEqual([]);
   });
 
   it('can be let go of twice', async () => {
@@ -97,8 +98,13 @@ describe('holdPostgresLock', () => {
     const session = new FakeSession(false, false, true);
     const { promise, log } = hold(session);
     await promise;
-    expect(log).toHaveBeenCalledTimes(1);
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('Postgres process 7, connected from 10.0.0.5'));
+    expect(log.lines).toEqual([
+      {
+        level: 'warn',
+        message: expect.stringContaining('Postgres process 7, connected from 10.0.0.5'),
+        fields: { holder: 'Postgres process 7, connected from 10.0.0.5', waitMs: FAST.waitMs },
+      },
+    ]);
   });
 
   it('refuses when the holder stays, says who it is, and closes the connection', async () => {

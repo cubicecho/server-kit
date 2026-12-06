@@ -2,9 +2,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { index, pgTable, primaryKey, uuid } from 'drizzle-orm/pg-core';
-import { afterAll, describe, expect, vi } from 'vitest';
+import { afterAll, describe, expect } from 'vitest';
 import { id } from '../columns/index.ts';
 import { TESTED_POSTGRES_MAJOR } from '../consts.ts';
+import { recordingLogger } from '../log/recorder.fixture.ts';
 import { checkPostgresVersion, checkSchemaConventions } from './index.ts';
 
 // Each check registers tests, so calling it here is the test: what keeps to the rules has to pass them.
@@ -48,11 +49,11 @@ function repoOnTestedMajor(): string {
 
 describe('checkPostgresVersion', () => {
   const root = repoOnTestedMajor();
-  const log = vi.fn();
+  const log = recordingLogger();
   afterAll(() => {
     rmSync(root, { recursive: true });
     // PGlite runs the tested major, so there was nothing to warn of.
-    expect(log).not.toHaveBeenCalled();
+    expect(log.lines).toEqual([]);
   });
   checkPostgresVersion({ root }, log);
 });

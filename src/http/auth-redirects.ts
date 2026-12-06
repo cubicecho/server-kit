@@ -1,5 +1,7 @@
 import type { Express, Request, Response } from 'express';
 import { AUTH_PATHS, type AuthPaths } from '../auth/defaults.ts';
+import { consoleLogger, type Logger } from '../log/logger.ts';
+import { serializeError } from '../log/serialize.ts';
 import { withDefaults } from '../settings.ts';
 import { toHeaders } from './headers.ts';
 import { HttpStatus } from './status.ts';
@@ -30,9 +32,9 @@ export interface AuthRedirectOptions {
   /**
    * Told why a sign-in could not be handed to better-auth.
    *
-   * @defaultValue `console.error`
+   * @defaultValue `consoleLogger`
    */
-  log?: (message: string, error: unknown) => void;
+  log?: Logger;
 }
 
 /**
@@ -101,8 +103,8 @@ async function forward({ auth, serverUrl }: AuthRedirectOptions, req: Request, r
  * @param res - The response.
  * @param error - What went wrong, for the log.
  */
-function fail({ appUrl, paths, log = console.error }: AuthRedirectOptions, res: Response, error: unknown): void {
-  log(`[auth] OIDC ${SIGN_IN_FAILED}:`, error);
+function fail({ appUrl, paths, log = consoleLogger }: AuthRedirectOptions, res: Response, error: unknown): void {
+  log.error(`[auth] OIDC ${SIGN_IN_FAILED}`, { error: serializeError(error) });
   if (res.headersSent === false) {
     res.redirect(HttpStatus.Found, `${appUrl}${withDefaults(AUTH_PATHS, paths ?? {}).login}?error=${SIGN_IN_FAILED}`);
   }

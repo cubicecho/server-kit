@@ -7,6 +7,8 @@ import { buildSchema, GraphQLError, isObjectType, parse } from 'graphql';
 import { createSchema, createYoga } from 'graphql-yoga';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { fromPino, type Logger } from '../log/index.ts';
+import { recordingLogger } from '../log/recorder.fixture.ts';
 import {
   assertWithinLimits,
   badInput,
@@ -67,9 +69,10 @@ function queryErrorWithValues() {
 /**
  * A server whose list is priced by its limit, as drizzle-graphql prices one.
  *
+ * @param [log] - Where its lines go, when not the console.
  * @returns The Yoga instance.
  */
-function serve() {
+function serve(log?: Logger) {
   const schema = createSchema({
     typeDefs: /* GraphQL */ `
       type Node {
@@ -170,7 +173,7 @@ function serve() {
       };
     }
   }
-  return createYoga({ schema, logging: graphqlLogger, requestId: REQUEST_ID, plugins: [useOperationLimits()] });
+  return createYoga({ schema, logging: graphqlLogger(log), requestId: REQUEST_ID, plugins: [useOperationLimits()] });
 }
 
 /**
@@ -178,10 +181,11 @@ function serve() {
  *
  * @param query - The operation.
  * @param [headers] - Headers besides the content type.
+ * @param [log] - Where the server's lines go, when not the console.
  * @returns The status, the body as text, and the request id.
  */
-async function send(query: string, headers: Record<string, string> = {}) {
-  const response = await serve().fetch('http://test/graphql', {
+async function send(query: string, headers: Record<string, string> = {}, log?: Logger) {
+  const response = await serve(log).fetch('http://test/graphql', {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify({ query }),
@@ -280,13 +284,11 @@ describe('errors', () => {
     expect(masked.text).not.toContain('on fire');
     expect(masked.id).not.toBe('chosen-by-the-caller');
     const [line] = log.mock.calls;
-    expect(line?.slice(0, 2)).toEqual(['[graphql]', masked.id]);
+    expect(line?.slice(0, 2)).toEqual(['[graphql] an operation failed', { requestId: masked.id, path: 'broken' }]);
     expect(log).toHaveBeenCalledTimes(1);
-    expect(line).toContain('broken');
     const cause = line?.at(-1);
-    expect(cause).toBeInstanceOf(Error);
-    expect(cause).toMatchObject({ message: 'the database is on fire' });
-    expect(cause.stack).toContain('graphql.test.ts');
+    expect(cause).toMatch(/^Error: the database is on fire\n\s+at /);
+    expect(cause).toContain('graphql.test.ts');
     log.mockClear();
     const coded = JSON.parse((await send('{ refused }')).text);
     expect(coded.errors[0]).toMatchObject({
@@ -333,6 +335,58 @@ describe('errors', () => {
     expect(printed).not.toContain('hunter2');
     expect(printed).toContain('users_email" (23505)');
     expect(printed).toContain('graphql.test.ts');
+  });
+
+  it("hands the app's logger the request id, the path and the cause, at error", async () => {
+    const log = recordingLogger();
+    const { id } = await send('{ broken }', {}, log);
+    expect(log.lines).toEqual([
+      {
+        level: 'error',
+        message: '[graphql] an operation failed',
+        fields: {
+          requestId: id,
+          path: 'broken',
+          error: expect.objectContaining({ message: 'the database is on fire' }),
+        },
+      },
+    ]);
+  });
+
+  it.each(['badQuery', 'wrapped', 'deepWrapped', 'realQuery', 'postgresJs'])(
+    "hands the app's logger %s without the values it carried",
+    async (field) => {
+      const log = recordingLogger();
+      await send(`{ ${field} }`, {}, log);
+      expect(log.lines).toHaveLength(1);
+      const [line] = log.lines;
+      expect(line?.fields?.error).toMatchObject({ name: expect.any(String), stack: expect.any(String) });
+      expect(inspect(log.lines, { depth: null })).not.toContain('hunter2');
+    },
+  );
+
+  it('hands pino the line as (fields, message), with the error as err and no values', async () => {
+    const calls: unknown[][] = [];
+    const pino = {
+      info: (...args: unknown[]) => calls.push(['info', ...args]),
+      warn: (...args: unknown[]) => calls.push(['warn', ...args]),
+      error: (...args: unknown[]) => calls.push(['error', ...args]),
+    };
+    const response = await serve(fromPino(pino)).fetch('http://test/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: '{ badQuery }' }),
+    });
+    await response.text();
+    const id = response.headers.get('x-request-id');
+    expect(calls).toEqual([
+      [
+        'error',
+        { requestId: id, path: 'badQuery', err: expect.objectContaining({ name: 'DrizzleQueryError' }) },
+        '[graphql] an operation failed',
+      ],
+    ]);
+    expect(inspect(calls, { depth: null })).not.toContain('hunter2');
   });
 
   it('logs nothing about an ordinary request, whatever the environment asks for', async () => {

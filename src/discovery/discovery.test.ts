@@ -4,6 +4,7 @@ import { assertInstanceName } from '@cubicecho/discovery-core/mdns';
 import { graphqlDiscoveryMiddleware } from '@cubicecho/graphql-mdns-discovery';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { recordingLogger } from '../log/recorder.fixture.ts';
 import { type Announcement, createLanAdvertiser, discoveryNames, graphqlEndpoint } from './index.ts';
 
 const names = discoveryNames({ app: 'shop', title: 'Shop', host: 'NAS Box' });
@@ -107,7 +108,7 @@ describe('createLanAdvertiser', () => {
       announced.push(announcement);
       return { stop } as never;
     };
-    const log = vi.fn();
+    const log = recordingLogger();
     const advertiser = createLanAdvertiser({
       isWanted: () => state.on,
       options: () => ({
@@ -139,7 +140,11 @@ describe('createLanAdvertiser', () => {
     const { advertiser, started, stop, log } = recorded(state);
     await advertiser.sync();
     expect(started.sort()).toEqual(['graphql Shop on NAS Box:4000/graphql', 'mcp Shop on NAS Box:4000/mcp']);
-    expect(log.mock.calls.map(([line]) => line.split(':')[0]).sort()).toEqual(['GraphQL', 'MCP']);
+    expect(log.lines.map(({ level, fields }) => `${level} ${fields?.service}`).sort()).toEqual([
+      'info GraphQL',
+      'info MCP',
+    ]);
+    expect(log.lines.map(({ message }) => message.split(':')[0]).sort()).toEqual(['GraphQL', 'MCP']);
     state.on = false;
     await advertiser.sync();
     expect(stop).toHaveBeenCalledTimes(2);
@@ -150,6 +155,21 @@ describe('createLanAdvertiser', () => {
     await advertiser.sync();
     const byPath = Object.fromEntries(announced.map((one) => [one.path, one.requiredHeaders]));
     expect(byPath).toEqual({ '/graphql': undefined, '/mcp': ['Authorization'] });
+  });
+
+  it('warns of a responder that fails after the announcement, with the error', async () => {
+    const { advertiser, announced, log } = recorded({ on: true });
+    await advertiser.sync();
+    log.lines.length = 0;
+    const failure = new Error('socket closed');
+    announced[0]?.onError?.(failure);
+    expect(log.lines).toEqual([
+      {
+        level: 'warn',
+        message: 'GraphQL: LAN discovery: socket closed',
+        fields: { service: 'GraphQL', error: expect.objectContaining({ name: 'Error', message: 'socket closed' }) },
+      },
+    ]);
   });
 
   it('stops both on close', async () => {
@@ -167,7 +187,7 @@ describe('createLanAdvertiser without mcp-discovery', () => {
       throw new Error('Cannot find package');
     });
     const { createLanAdvertiser: fresh } = await import('./advertiser.ts');
-    const log = vi.fn();
+    const log = recordingLogger();
     const graphql = vi.fn(async () => ({ stop: async () => undefined }) as never);
     const advertiser = fresh({
       isWanted: () => true,
@@ -177,7 +197,15 @@ describe('createLanAdvertiser without mcp-discovery', () => {
     });
     await advertiser.sync();
     expect(graphql).toHaveBeenCalledOnce();
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('npm install @cubicecho/mcp-discovery'));
+    const [failed] = log.lines.filter(({ level }) => level === 'warn');
+    expect(failed).toMatchObject({
+      message: expect.stringMatching(/^MCP: .*could not advertise/),
+      fields: { service: 'MCP' },
+    });
+    expect(failed?.fields?.error).toMatchObject({
+      message: expect.stringContaining('npm install @cubicecho/mcp-discovery'),
+    });
+    expect(log.lines.filter(({ level }) => level === 'warn')).toHaveLength(1);
     vi.doUnmock('@cubicecho/mcp-discovery/mdns');
   });
 });
@@ -197,7 +225,7 @@ describe('createLanAdvertiser through mcp-discovery', () => {
         mcpRequiredHeaders: ['X-Api-Key'],
         tls: true,
       }),
-      log: vi.fn(),
+      log: recordingLogger(),
       announce: { graphql: async () => ({ stop: async () => undefined }) as never },
     });
     await advertiser.sync();

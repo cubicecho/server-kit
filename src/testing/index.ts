@@ -1,5 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
+import { consoleLogger, type Logger } from '../log/logger.ts';
 import type { McpSettings } from '../mcp/defaults.ts';
 import { type ListedTool, mcpProblems } from './mcp-problems.ts';
 import { type PostgresFiles, postgresProblems } from './postgres-problems.ts';
@@ -37,15 +38,15 @@ export function checkSchemaConventions(schema: Record<string, unknown>, exceptio
  * Registers the test that a repo's compose files, CI and tests agree on a Postgres major.
  *
  * @param files - Where the repo names them.
- * @param [log] - Told what is worth a look but does not fail the test, such as PGlite ahead of the servers.
+ * @param [log] - Warned of what is worth a look but does not fail the test, such as PGlite ahead of the servers.
  */
-export function checkPostgresVersion(files: PostgresFiles, log: (message: string) => void = console.warn): void {
+export function checkPostgresVersion(files: PostgresFiles, log: Logger = consoleLogger): void {
   it(
     'runs one Postgres major everywhere',
     async () => {
       const { problems, warnings } = postgresProblems(files, await pgliteMajor());
       for (const warning of warnings) {
-        log(`[db] ${warning}`);
+        log.warn(`[db] ${warning}`);
       }
       expect(problems).toEqual([]);
     },

@@ -1,4 +1,5 @@
 import { SqlState } from '../consts.ts';
+import { consoleLogger, type Logger } from '../log/logger.ts';
 import { createDatabase, maintenanceTarget, type OpenAdmin, openAdmin } from './create.ts';
 import type { DatabaseSettings } from './defaults.ts';
 import { DatabaseBootError, errorCode, parseDatabaseUrl } from './errors.ts';
@@ -7,6 +8,8 @@ import { isStillStarting, type Queryable, waitForDatabase } from './wait.ts';
 
 /** Postgres's port, shown when a connection string names none. */
 const DEFAULT_POSTGRES_PORT = '5432';
+/** Drops every line: the server is checked again, and warned about, once the database is there. */
+const QUIET: Logger = { info: () => {}, warn: () => {}, error: () => {} };
 
 /** How a database is made ready. */
 export interface PrepareOptions extends PostgresNeeds, Partial<DatabaseSettings> {
@@ -15,11 +18,11 @@ export interface PrepareOptions extends PostgresNeeds, Partial<DatabaseSettings>
   /** Whether to force TLS to a host that is not private. */
   isProduction: boolean;
   /**
-   * Where retries, the creation and warnings are reported.
+   * Where retries and warnings (`warn`) and the creation (`info`) are reported.
    *
-   * @defaultValue `console.warn`
+   * @defaultValue `consoleLogger`
    */
-  log?: (message: string) => void;
+  log?: Logger;
   /**
    * Opens the maintenance connection. Tests replace it.
    *
@@ -37,7 +40,7 @@ export interface PrepareOptions extends PostgresNeeds, Partial<DatabaseSettings>
  * @throws {@link DatabaseBootError} If the app cannot run on it. The message says why, and what to do.
  */
 export async function prepareDatabase(db: Queryable, options: PrepareOptions): Promise<void> {
-  const { url, isProduction, log = console.warn, open = openAdmin(isProduction), extensions, testedMajor } = options;
+  const { url, isProduction, log = consoleLogger, open = openAdmin(isProduction), extensions, testedMajor } = options;
   const { connectTimeoutMs, firstRetryDelayMs, maxRetryDelayMs, retryBackoffFactor } = options;
   const settings = { connectTimeoutMs, firstRetryDelayMs, maxRetryDelayMs, retryBackoffFactor };
   const needs = { extensions, testedMajor };
@@ -57,7 +60,7 @@ interface WaitOptions {
   url: string;
   settings: Partial<DatabaseSettings>;
   needs: PostgresNeeds;
-  log: (message: string) => void;
+  log: Logger;
   open: OpenAdmin;
 }
 
@@ -74,9 +77,10 @@ async function waitOrCreate(db: Queryable, { url, settings, needs, log, open }: 
     if (errorCode(error) !== SqlState.InvalidCatalogName) {
       throw error;
     }
-    const created = await createDatabase(url, open, (server) => requirePostgres(server, needs, () => {}));
+    const created = await createDatabase(url, open, (server) => requirePostgres(server, needs, QUIET));
     if (created) {
-      log(`[db] created database "${maintenanceTarget(url).database}"`);
+      const { database } = maintenanceTarget(url);
+      log.info(`[db] created database "${database}"`, { database });
     }
     await waitForDatabase(db, settings, log);
   }
