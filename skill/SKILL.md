@@ -52,11 +52,11 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 | `graphql-yoga` | ^6 |
 | `express` | ^5 |
 | `better-auth`, `@better-auth/sso`, `@better-auth/api-key` | >=1.7.28 <1.8.0 (they move together, one minor at a time) |
-| `@cubicecho/better-auth-oidc-pairing` | ^1.1 |
+| `@cubicecho/better-auth-oidc-pairing` | ^1.2.1 |
 | `@cubicecho/graphql-better-auth` | ^1.1 |
 | `@vantreeseba/graphql-casl` | ^1.12 |
 | `@cubicecho/graphql-mcp` (with `/mcp`) | ^4 |
-| `@cubicecho/mcp-host` (with `/mcp`; a hand-written door, `McpQuestions`, `McpCalls`) | ^1 |
+| `@cubicecho/mcp-host` (with `/mcp`; a hand-written door, `McpQuestions`, `McpCalls`) | ^1.3 |
 | `@cubicecho/mcp-discovery` (to announce an MCP door) | ^0.9 |
 | `@cubicecho/graphql-mdns-discovery` | ^1.2 |
 | `@cubicecho/discovery-core` (with `/discovery`, for the instance name; both discovery libraries use it too) | ^1.4, one copy |
