@@ -1,6 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { MS_PER_SECOND } from '../consts.ts';
 import { consoleLogger, type Logger } from '../log/logger.ts';
+import { serializeError } from '../log/serialize.ts';
+import { withDefaults } from '../settings.ts';
 import { LOCK_DEFAULTS, type LockSettings } from './defaults.ts';
 import { DatabaseLockError, DatabaseLockErrorCode } from './errors.ts';
 
@@ -31,7 +33,8 @@ export interface LockOptions extends Partial<LockSettings> {
   key: string | bigint;
   /**
    * Called once if the connection drops while the lock is held. From then on another process may take it, so the app
-   * has to stop without writing anything more.
+   * has to stop without writing anything more. What it throws is logged as an `error`, since it runs inside the
+   * connection's event listener.
    */
   onLost: (error: DatabaseLockError) => void;
   /**
@@ -41,7 +44,7 @@ export interface LockOptions extends Partial<LockSettings> {
    */
   advice?: string;
   /**
-   * Warned once, when the first try finds the lock held.
+   * Warned once, when the first try finds the lock held, and told what `onLost` threw.
    *
    * @defaultValue `consoleLogger`
    */
@@ -103,7 +106,10 @@ async function describeHolder(session: LockSession, key: ReturnType<typeof keyPa
  */
 export async function holdPostgresLock(session: LockSession, options: LockOptions): Promise<ReleaseLock> {
   const { app, onLost, advice = DEFAULT_LOCK_ADVICE, log = consoleLogger } = options;
-  const { waitMs = LOCK_DEFAULTS.waitMs, retryDelayMs = LOCK_DEFAULTS.retryDelayMs } = options;
+  const { waitMs, retryDelayMs } = withDefaults(LOCK_DEFAULTS, {
+    waitMs: options.waitMs,
+    retryDelayMs: options.retryDelayMs,
+  });
   const key = keyParameter(options.key);
   let isHeld = false;
   let isReleasing = false;
@@ -120,8 +126,14 @@ export async function holdPostgresLock(session: LockSession, options: LockOption
       return;
     }
     dropped = reason;
-    if (isHeld) {
+    if (isHeld === false) {
+      return;
+    }
+    // This runs inside the connection's listener, where a throw would be an uncaught exception.
+    try {
       onLost(lost(reason));
+    } catch (error) {
+      log.error('[db] onLost threw while handling the lost database lock', { error: serializeError(error) });
     }
   };
   // Before the lock is held, a failing query rejects on its own; this listener also stops an unhandled 'error'.

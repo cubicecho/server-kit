@@ -1,8 +1,10 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MIN_POSTGRES_MAJOR, TESTED_POSTGRES_MAJOR } from '../consts.ts';
 
 const WORKFLOWS = '.github/workflows';
+/** The files in the workflows folder GitHub reads. */
+const WORKFLOW_FILE = /\.ya?ml$/;
 /** A Postgres image and its major: `postgres:18-alpine`, `pgvector/pgvector:pg18`. */
 const POSTGRES_IMAGE = /^\s*image:\s*["']?(?:postgres:|pgvector\/pgvector:pg)(\d+)/gm;
 
@@ -17,11 +19,11 @@ export interface PostgresFiles {
    */
   deployed?: string;
   /**
-   * The compose file development runs.
+   * The compose file development runs, or `false` for a service that has none.
    *
    * @defaultValue `docker-compose.dev.yml`
    */
-  development?: string;
+  development?: string | false;
   /**
    * The newest major the app is tested on, as passed to `prepareDatabase`.
    *
@@ -54,18 +56,22 @@ export function postgresProblems(
   }: PostgresFiles,
   tested: number,
 ): PostgresFindings {
-  const deployedMajors = postgresMajors(join(root, deployed));
+  const deployedPath = join(root, deployed);
+  if (existsSync(deployedPath) === false) {
+    return { problems: [`${deployed} is missing: name the deployed compose file with \`deployed\``], warnings: [] };
+  }
+  const deployedMajors = postgresMajors(deployedPath);
   const major = deployedMajors.at(0);
   if (major === undefined) {
     return { problems: [`${deployed} names no Postgres image`], warnings: [] };
   }
-  const workflows = readdirSync(join(root, WORKFLOWS)).map((file) => join(root, WORKFLOWS, file));
+  const developmentProblems = development === false ? [] : developmentDisagreement(root, development, major);
   const problems = [
     ...(major < MIN_POSTGRES_MAJOR ? [`${deployed} runs ${major}, and ${MIN_POSTGRES_MAJOR} is the minimum`] : []),
     ...(major === testedMajor ? [] : [`${deployed} runs ${major}, and boot says ${testedMajor} is tested`]),
     ...disagreement(deployed, deployedMajors, major),
-    ...disagreement(development, postgresMajors(join(root, development)), major),
-    ...disagreement('CI', workflows.flatMap(postgresMajors), major),
+    ...developmentProblems,
+    ...disagreement('CI', workflowFiles(root).flatMap(postgresMajors), major),
     ...(tested < major ? [`the tests run on ${tested}, older than the ${major} that is deployed`] : []),
   ];
   const isAhead = tested > major;
@@ -73,6 +79,40 @@ export function postgresProblems(
     ? [`the tests run on Postgres ${tested}, and ${major} is deployed: a newer feature passes here and fails there`]
     : [];
   return { problems, warnings };
+}
+
+/**
+ * Compares the development compose file with what is deployed.
+ *
+ * @param root - The repository's root.
+ * @param development - The file, under the root.
+ * @param deployed - The major that is deployed.
+ * @returns What is wrong: the file missing, no Postgres in it, or another major.
+ */
+function developmentDisagreement(root: string, development: string, deployed: number): string[] {
+  const path = join(root, development);
+  if (existsSync(path) === false) {
+    return [
+      `${development} is missing: name the development compose file with \`development\`, or pass \`development: false\``,
+    ];
+  }
+  return disagreement(development, postgresMajors(path), deployed);
+}
+
+/**
+ * Lists the workflow files GitHub would run.
+ *
+ * @param root - The repository's root.
+ * @returns The path of each YAML file directly in the workflows folder; none when there is no such folder.
+ */
+function workflowFiles(root: string): string[] {
+  const folder = join(root, WORKFLOWS);
+  if (existsSync(folder) === false) {
+    return [];
+  }
+  return readdirSync(folder, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && WORKFLOW_FILE.test(entry.name))
+    .map((entry) => join(folder, entry.name));
 }
 
 /**

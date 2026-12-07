@@ -38,6 +38,7 @@ export async function close(): Promise<void> {
 
 - Take it after the database answers and before migrating.
 - **`onLost` has to end the process**, at once and without writing: another process may hold the lock by then. Run the app under something that restarts it.
+- `onLost` runs inside the connection's event listener, so what it throws is caught and logged as an `error` through `log`, with the error in `fields.error`, never rethrown as an uncaught exception. The process keeps running then: end it before anything can throw.
 - Turn on `keepAlive`, or a connection that dies in silence goes unnoticed.
 - End the pool before `release()`, so the last write is in before another process may start.
 - `key` is a name, which Postgres hashes, or a `bigint`. It has to stay the same in every version of the app, or two versions run side by side.

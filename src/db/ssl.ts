@@ -28,6 +28,9 @@ const PRIVATE_IPV4: readonly { first: number; low: number; high: number }[] = [
   { first: 169, low: 254, high: 254 },
 ];
 
+/** The query parameters postgres-js takes a TLS choice from: `sslmode` is read as `ssl`. */
+const SSL_PARAMETERS: readonly string[] = ['sslmode', 'ssl'];
+
 /**
  * Whether a host is this machine or on a private network.
  *
@@ -71,16 +74,18 @@ export function isPrivateHost(hostname: string): boolean {
  * private host speaks no TLS by default, and demanding it breaks the connection.
  *
  * @param url - The connection string.
- * @returns false for a private host, and when the URL sets its own `sslmode`.
+ * @returns false for a private host, and when the URL's query sets its own `sslmode` or `ssl`.
  */
 export function requiresSsl(url: string): boolean {
-  // An explicit sslmode is the operator's decision; postgres-js reads it itself.
-  if (/[?&]sslmode=/i.test(url)) {
-    return false;
-  }
-
   const hostname = hostnameOf(url);
   if (hostname === null) {
+    return false;
+  }
+  // An explicit choice is the operator's; postgres-js reads both keys, exactly as written, from the query. The parsed
+  // query, never the raw string, whose password may hold `&sslmode=`.
+  const { searchParams } = new URL(url);
+  const statesSsl = SSL_PARAMETERS.some((name) => searchParams.has(name));
+  if (statesSsl) {
     return false;
   }
   return isPrivateHost(hostname) === false;

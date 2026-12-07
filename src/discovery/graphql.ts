@@ -11,14 +11,23 @@ import type { DiscoveryNames } from './names.ts';
 /** What the entry says for a server in the `off` auth mode. The document's entries are open, so it may say more. */
 const NO_AUTH = 'none';
 
+/** An origin no path is resolved against for real, to see where a path would lead. */
+const PROBE_ORIGIN = 'http://origin.invalid';
+
 /**
- * Whether a path stays on the origin it is resolved against: absolute, and not `//host`, which would leave it.
+ * Whether a path stays on the origin it is resolved against: resolved against one, it keeps that origin and reads
+ * back as written. That refuses what a URL parser rewrites on the way, such as `\\` read as `/`, and a tab, CR or LF,
+ * which it drops, so `/\t/evil.example` would be `//evil.example`.
  *
  * @param path - The path.
- * @returns true for `/pair`, false for `pair`, `//evil.example` or a URL.
+ * @returns true for `/pair`, false for `pair`, `//evil.example`, `/\t/evil.example` or a URL.
  */
 function isOwnPath(path: string): boolean {
-  return path.startsWith('/') && path.startsWith('//') === false && path.includes('\\') === false;
+  if (URL.canParse(path, PROBE_ORIGIN) === false) {
+    return false;
+  }
+  const { origin, pathname, search, hash } = new URL(path, PROBE_ORIGIN);
+  return origin === PROBE_ORIGIN && `${pathname}${search}${hash}` === path;
 }
 
 /** What a server's GraphQL entry says besides its names. */

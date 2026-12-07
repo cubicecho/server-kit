@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { sql } from 'drizzle-orm';
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
@@ -18,6 +19,12 @@ const SERVER = process.env.TEST_POSTGRES_URL ?? '';
 const OLD_SERVER = process.env.TEST_OLD_POSTGRES_URL ?? '';
 /** How long PGlite may take to start while every other test file runs. */
 const PGLITE_START_MS = 30_000;
+/** Whether the installed postgres-js percent-decodes a URL's database: 4 does, 3.4 (CI's lowest peers) does not. */
+const DRIVER_DECODES = (() => {
+  const manifest = new globalThis.URL('../package.json', import.meta.resolve('postgres'));
+  const { version } = JSON.parse(readFileSync(manifest, 'utf8')) as { version: string };
+  return version.startsWith('3.') === false;
+})();
 
 /**
  * A maintenance connection that answers, or fails with `failure`.
@@ -76,6 +83,11 @@ describe('maintenanceTarget', () => {
     });
   });
 
+  it('names the database the installed driver connects to', () => {
+    expect(maintenanceTarget('postgres://u@h/my%20app').database).toBe(DRIVER_DECODES ? 'my app' : 'my%20app');
+    expect(maintenanceTarget('postgres://u@h/bad%zz').database).toBe('bad%zz');
+  });
+
   it('refuses a URL that names no database, and says how to name one', () => {
     expect(() => maintenanceTarget('postgres://app@h')).toThrow(/Add its name as the path/);
   });
@@ -99,7 +111,9 @@ describe('createDatabase', () => {
   it('creates the database through the maintenance one, and closes the connection', async () => {
     const { client, open } = admin();
     await expect(createDatabase('postgres://u@h/My"DB', open, anyServer)).resolves.toBe(true);
-    expect(client.unsafe).toHaveBeenCalledWith('create database "My%22DB"');
+    expect(client.unsafe).toHaveBeenCalledWith(
+      DRIVER_DECODES ? 'create database "My""DB"' : 'create database "My%22DB"',
+    );
     expect(client.end).toHaveBeenCalled();
   });
 

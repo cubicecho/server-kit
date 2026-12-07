@@ -1,4 +1,5 @@
 import type { NetworkInterfaceInfo } from 'node:os';
+import { isPrivateHost } from '../db/ssl.ts';
 import { isLoopbackHost } from '../http/guards.ts';
 import { consoleLogger, type Logger } from '../log/logger.ts';
 import { hostnameOf } from '../settings.ts';
@@ -27,6 +28,9 @@ export interface AuthModeBoot {
   interfaces?: NodeJS.Dict<NetworkInterfaceInfo[]>;
 }
 
+/** The ranges `isPrivateAddress` accepts, as the refusal names them. */
+const PRIVATE_RANGES_TEXT = '127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, ::1, fc00::/7, fe80::/10';
+
 /** What each mode's boot line says. */
 const MODE_LINES: Readonly<Record<AuthMode, string>> = {
   [AuthMode.Secure]: '[auth] Auth mode: secure.',
@@ -41,7 +45,8 @@ const MODE_LINES: Readonly<Record<AuthMode, string>> = {
  *
  * @param boot - The mode, the listen address, the public URL and the log.
  * @throws {@link AuthModeError} in `off` when the server would listen on a public address, or on every interface of a
- *   machine that has one.
+ *   machine that has one, and when `serverUrl` is not a private host. A public URL means a proxy brings the internet
+ *   in, and every caller then reaches the server from the proxy's private address.
  */
 export function checkAuthMode({
   mode,
@@ -54,7 +59,14 @@ export function checkAuthMode({
   if (mode === AuthMode.Off && isPrivateListen(listenHost, interfaces) === false) {
     const where = listenHost === undefined ? 'every interface, and one has a public address' : listenHost;
     throw new AuthModeError(
-      `${variable} is off, but the server would listen on ${where}. Listen on loopback or a private address (10/8, 172.16/12, 192.168/16, fc00::/7), or set ${variable} to secure or trusted.`,
+      `${variable} is off, but the server would listen on ${where}. Listen on loopback or a private address (${PRIVATE_RANGES_TEXT}), or set ${variable} to secure or trusted.`,
+    );
+  }
+  const host = hostnameOf(serverUrl);
+  const isPublicUrl = host === null || isPrivateHost(host) === false;
+  if (mode === AuthMode.Off && isPublicUrl) {
+    throw new AuthModeError(
+      `${variable} is off, but ${serverUrl} is a public URL, so a proxy could bring every internet caller in as the owner. Serve it at a private name or address (localhost, a dotless name, .lan, .local, .home.arpa, ${PRIVATE_RANGES_TEXT}), or set ${variable} to secure or trusted.`,
     );
   }
   const fields = { authMode: mode };
@@ -63,7 +75,6 @@ export function checkAuthMode({
   } else {
     log.warn(MODE_LINES[mode], fields);
   }
-  const host = hostnameOf(serverUrl);
   const isPlainHttp = serverUrl.startsWith('http://') && host !== null && isLoopbackHost(host) === false;
   if (mode === AuthMode.Secure && isPlainHttp) {
     log.warn(

@@ -1,18 +1,34 @@
 import { AuthMode } from './mode.ts';
 
-/** A better-auth session cookie, under any cookie prefix and with or without `__Secure-`: `notes.session_token=…`. */
-const SESSION_COOKIE = /(?:^|;)\s*[^=;]*session_token=/;
+/** better-auth's `advanced.cookiePrefix` when an app sets none. */
+const DEFAULT_COOKIE_PREFIX = 'better-auth';
+
+/** What better-auth puts before a cookie's name over https. */
+const SECURE_COOKIE = '__Secure-';
 
 /**
- * Whether a request carries a credential: an `Authorization` header, or a better-auth session cookie.
+ * Whether a request carries a credential: an `Authorization` header, or this app's better-auth session cookie.
+ *
+ * Only the app's own cookie counts. Cookies are kept per host, not per port, so a browser sends one app's session to
+ * every other app on the same host, and in `off` another app's cookie would take the owner context away.
  *
  * @param headers - The request's headers.
+ * @param [cookiePrefix] - The app's better-auth `advanced.cookiePrefix`. better-auth's own default unless given.
  * @returns true when either is present and not empty, whether or not it is valid.
  */
-export function hasCredential(headers: Headers): boolean {
+export function hasCredential(headers: Headers, cookiePrefix: string = DEFAULT_COOKIE_PREFIX): boolean {
   const authorization = headers.get('authorization');
-  const cookie = headers.get('cookie');
-  return (authorization !== null && authorization.trim() !== '') || (cookie !== null && SESSION_COOKIE.test(cookie));
+  if (authorization !== null && authorization.trim() !== '') {
+    return true;
+  }
+  // The names better-auth reads a session from, as its getSessionCookie does.
+  const sessionNames = [`${cookiePrefix}.session_token`, `${cookiePrefix}-session_token`];
+  const names = (headers.get('cookie') ?? '').split(';').map((pair) => {
+    const name = pair.split('=', 1)[0] ?? '';
+    const trimmed = name.trim();
+    return trimmed.startsWith(SECURE_COOKIE) ? trimmed.slice(SECURE_COOKIE.length) : trimmed;
+  });
+  return names.some((name) => sessionNames.includes(name));
 }
 
 /** The context factory `/graphql` uses: the request's headers, and the client's address where there is one. */
@@ -30,9 +46,16 @@ export interface OwnerOptions<TContext> {
    */
   owner: (ip?: string) => Promise<TContext>;
   /**
+   * The app's better-auth `advanced.cookiePrefix`, so only its own session cookie counts as a credential. Read by the
+   * default `isCredentialed` only.
+   *
+   * @defaultValue `better-auth`, better-auth's own default
+   */
+  cookiePrefix?: string;
+  /**
    * Whether a request carries a credential.
    *
-   * @defaultValue {@link hasCredential}: `Authorization`, or a better-auth session cookie
+   * @defaultValue {@link hasCredential} with `cookiePrefix`: `Authorization`, or the app's better-auth session cookie
    */
   isCredentialed?: (headers: Headers) => boolean;
 }
@@ -48,7 +71,12 @@ export interface OwnerOptions<TContext> {
  */
 export function ownerWhenKeyless<TContext>(
   contextFor: ContextFor<TContext>,
-  { authMode, owner, isCredentialed = hasCredential }: OwnerOptions<TContext>,
+  {
+    authMode,
+    owner,
+    cookiePrefix,
+    isCredentialed = (headers) => hasCredential(headers, cookiePrefix),
+  }: OwnerOptions<TContext>,
 ): ContextFor<TContext> {
   if (authMode !== AuthMode.Off) {
     return contextFor;

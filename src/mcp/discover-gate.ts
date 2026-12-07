@@ -23,9 +23,16 @@ export interface DiscoverGateOptions {
   /** The door's challenge, from the protected-resource metadata. Never sent in `off`, which serves none. */
   challenge?: BearerChallenge;
   /**
+   * The app's better-auth `advanced.cookiePrefix`, so only its own session cookie counts as a credential. Read by the
+   * default `isCredentialed` only.
+   *
+   * @defaultValue `better-auth`, better-auth's own default
+   */
+  cookiePrefix?: string;
+  /**
    * Whether a request carries a credential.
    *
-   * @defaultValue `hasCredential` from `/auth-mode`
+   * @defaultValue `hasCredential` from `/auth-mode`, with `cookiePrefix`
    */
   isCredentialed?: (headers: Headers) => boolean;
 }
@@ -49,7 +56,8 @@ export function createDiscoverGate({
   isCaller,
   message,
   challenge,
-  isCredentialed = hasCredential,
+  cookiePrefix,
+  isCredentialed = (headers) => hasCredential(headers, cookiePrefix),
 }: DiscoverGateOptions): RequestHandler {
   return async (req, res, next) => {
     if (isDiscoverRequest(req.body) === false) {

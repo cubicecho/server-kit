@@ -56,6 +56,34 @@ describe('postgresProblems', () => {
     ]);
   });
 
+  it('reports a missing compose file instead of throwing', () => {
+    const root = repo('postgres:18');
+    rmSync(join(root, 'docker-compose.dev.yml'));
+    expect(postgresProblems({ root }, 18).problems).toEqual([
+      'docker-compose.dev.yml is missing: name the development compose file with `development`, or pass `development: false`',
+    ]);
+    rmSync(join(root, 'docker-compose.yml'));
+    expect(postgresProblems({ root }, 18).problems).toEqual([
+      'docker-compose.yml is missing: name the deployed compose file with `deployed`',
+    ]);
+  });
+
+  it('skips development for a service that has no development compose file', () => {
+    const root = repo('postgres:18');
+    rmSync(join(root, 'docker-compose.dev.yml'));
+    expect(postgresProblems({ root, development: false }, 18).problems).toEqual([]);
+  });
+
+  it('reads only the YAML files in the workflows folder, and reports a missing one as no CI', () => {
+    const root = repo('postgres:18', 'postgres:18', 'node:26');
+    mkdirSync(join(root, '.github/workflows/scripts'));
+    writeFileSync(join(root, '.github/workflows/README.md'), 'image: postgres:17\n');
+    writeFileSync(join(root, '.github/workflows/test.yaml'), '        image: postgres:18\n');
+    expect(postgresProblems({ root }, 18).problems).toEqual([]);
+    rmSync(join(root, '.github'), { recursive: true });
+    expect(postgresProblems({ root }, 18).problems).toEqual(['CI runs no Postgres']);
+  });
+
   it('finds a deployed major boot does not know', () => {
     const { problems } = postgresProblems({ root: repo('postgres:19') }, 19);
     expect(problems).toEqual(['docker-compose.yml runs 19, and boot says 18 is tested']);

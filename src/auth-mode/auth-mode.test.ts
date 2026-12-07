@@ -130,6 +130,48 @@ describe('checkAuthMode', () => {
     expect(boot).toThrow(/NOTES_AUTH_MODE is off.*every interface.*Listen on loopback or a private address/);
   });
 
+  it('refuses off with a public server URL, as behind a reverse proxy on a private bridge', () => {
+    const boot = () =>
+      checkAuthMode({
+        mode: AuthMode.Off,
+        variable: VARIABLE,
+        serverUrl: 'https://notes.example.com',
+        log: recordingLogger(),
+        interfaces: interfacesOf('127.0.0.1', '172.18.0.4'),
+      });
+    expect(boot).toThrow(AuthModeError);
+    expect(boot).toThrow(/NOTES_AUTH_MODE is off, but https:\/\/notes\.example\.com is a public URL/);
+  });
+
+  it('names every private range it accepts when it refuses a bind', () => {
+    const boot = () =>
+      checkAuthMode({
+        mode: AuthMode.Off,
+        variable: VARIABLE,
+        serverUrl: 'http://nas:4000',
+        log: recordingLogger(),
+        interfaces: PUBLIC,
+      });
+    expect(boot).toThrow(/169\.254\/16.*fe80::\/10/);
+  });
+
+  it('starts off with a private server URL on a private bridge', () => {
+    for (const serverUrl of [
+      'http://nas:4000',
+      'http://nas.lan',
+      'http://192.168.1.10:4000',
+      'http://[fd00::1]:4000',
+    ]) {
+      checkAuthMode({
+        mode: AuthMode.Off,
+        variable: VARIABLE,
+        serverUrl,
+        log: recordingLogger(),
+        interfaces: interfacesOf('127.0.0.1', '172.18.0.4'),
+      });
+    }
+  });
+
   it('starts off on loopback, with a warning', () => {
     const log = recordingLogger();
     checkAuthMode({
@@ -172,10 +214,20 @@ describe('checkAuthMode', () => {
 describe('hasCredential', () => {
   it('sees Authorization and a better-auth session cookie, and nothing else', () => {
     expect(hasCredential(new Headers({ authorization: 'Bearer notes_x' }))).toBe(true);
-    expect(hasCredential(new Headers({ cookie: 'theme=dark; __Secure-notes.session_token=abc' }))).toBe(true);
+    expect(hasCredential(new Headers({ cookie: 'theme=dark; __Secure-better-auth.session_token=abc' }))).toBe(true);
+    expect(hasCredential(new Headers({ cookie: 'better-auth-session_token=abc' }))).toBe(true);
     expect(hasCredential(new Headers({ cookie: 'theme=dark' }))).toBe(false);
     expect(hasCredential(new Headers({ authorization: '' }))).toBe(false);
     expect(hasCredential(new Headers())).toBe(false);
+  });
+
+  it("reads only the app's own session cookie, since apps on one host share cookies across ports", () => {
+    const otherApp = new Headers({ cookie: 'theme=dark; notes.session_token=abc' });
+    expect(hasCredential(otherApp)).toBe(false);
+    expect(hasCredential(otherApp, 'tasks')).toBe(false);
+    expect(hasCredential(otherApp, 'notes')).toBe(true);
+    expect(hasCredential(new Headers({ cookie: '__Secure-notes.session_token=abc' }), 'notes')).toBe(true);
+    expect(hasCredential(new Headers({ cookie: 'mynotes.session_token=abc' }), 'notes')).toBe(false);
   });
 });
 
@@ -194,6 +246,14 @@ describe('ownerWhenKeyless', () => {
 
   it('leaves the factory alone outside off', () => {
     expect(ownerWhenKeyless(contextFor, { authMode: AuthMode.Trusted, owner })).toBe(contextFor);
+  });
+
+  it("acts as the owner under another app's session cookie, and reads its own under cookiePrefix", async () => {
+    const otherApp = new Headers({ cookie: 'tasks.session_token=abc' });
+    const own = new Headers({ cookie: 'notes.session_token=abc' });
+    const keyless = ownerWhenKeyless(contextFor, { authMode: AuthMode.Off, owner, cookiePrefix: 'notes' });
+    expect(await keyless(otherApp)).toEqual({ user: 'owner' });
+    expect(await keyless(own)).toEqual({ user: null });
   });
 
   describe('on /graphql, through Yoga', () => {

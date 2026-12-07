@@ -38,7 +38,7 @@ export type DB = typeof db;
 export const closeDatabase = (): Promise<void> => db.$client.end({ timeout: POOL_DEFAULTS.closeTimeoutSeconds });
 ```
 
-- **`connectionOptions` drops migration notices, and forces TLS in production to a host that is not private.** `requiresSsl` is false for localhost, a dotless name (a compose service), a private address or suffix (`.lan`, `.local`, `.internal`, `.home.arpa`), and a URL with its own `sslmode`. Self-hosters on a NAS must not need certificates.
+- **`connectionOptions` drops migration notices, and forces TLS in production to a host that is not private.** `requiresSsl` is false for localhost, a dotless name (a compose service), a private address or suffix (`.lan`, `.local`, `.internal`, `.home.arpa`), and a URL whose query sets its own `sslmode` or `ssl`. Self-hosters on a NAS must not need certificates.
 - postgres-js doesn't connect until the first query, which is why codegen and Docker builds work with a placeholder `DATABASE_URL`.
 - `POOL_DEFAULTS` (`closeTimeoutSeconds: 5`) is the server's own group (defaults.md). Reaching Postgres is the kit's `DATABASE_DEFAULTS`.
 - Tests don't call `closeDatabase`: each file closes its own PGlite (the `cubicecho-backend` skill's testing.md).
@@ -226,7 +226,8 @@ export function createGraphQLHandler(deps: ContextDeps) {
 `docker stop`, a redeploy and Ctrl-C all send a signal. Without a handler, Node ignores SIGTERM as PID 1, Docker waits its 10 s and kills it, and whatever was in flight is cut off. `stopOnSignals` stops accepting connections, lets running requests finish, closes what they used, and exits within `HTTP_DEFAULTS.shutdownDeadlineSeconds` (8). A second signal exits at once.
 
 - `before` stops starting new work (timers, queue pollers) as soon as the signal arrives. `after` closes what requests were using (MCP sessions, the pool) once the server has drained. A third argument overrides the two timings.
-- **`cutOff` ends what never finishes on its own.** An SSE subscription stays open until the client leaves, so the drain would run to its deadline and cut the socket, and the client would read a reset. `cutOff` runs at the drain deadline and is awaited before the connections are cut: end every open stream there (complete the run bus's watchers, return the pubsub iterators), so each client reads a clean end and reconnects. A server with subscriptions passes it. If it throws, the server still closes, and the error is raised after.
+- **`cutOff` ends what never finishes on its own.** An SSE subscription stays open until the client leaves, so the drain would run to its deadline and cut the socket, and the client would read a reset. `cutOff` runs at the drain deadline and is awaited before the connections are cut: end every open stream there (complete the run bus's watchers, return the pubsub iterators), so each client reads a clean end and reconnects. A server with subscriptions passes it. If it throws, the server still closes.
+- **A step that throws doesn't skip the others.** A failed `before` still drains, and a failed `cutOff` still runs `after`, so the pool and MCP sessions are always closed. Each failure is logged as an `error` with its `step`, and the process exits 1 instead of 0.
 - Keep the handle `app.listen` returns. It is the only way to drain.
 - The Dockerfile's `CMD` stays in exec form, `["node", "server/src/index.ts"]`, so node gets the signal. `npm start` or `sh -c` swallow it.
 - Background work that `before` stops must tolerate being cut off mid-item: its queue lives in a table, so the next boot resumes it.
@@ -255,7 +256,7 @@ const releaseLock = await holdPostgresLock(session, {
 ```
 
 - **Take it after `prepareDatabase` and before `migrate()`**, so two copies starting together never both migrate.
-- **`onLost` ends the process at once, writing nothing more**: another process may hold the lock by then. Run the server under something that restarts it (compose's `restart: unless-stopped`).
+- **`onLost` ends the process at once, writing nothing more**: another process may hold the lock by then. Run the server under something that restarts it (compose's `restart: unless-stopped`). If `onLost` throws, the kit logs it as an `error` and the process keeps running, so call `process.exit` first.
 - **Call it inside the same `try` as `prepareDatabase`.** `DatabaseLockError` is a `DatabaseBootError`, so that `catch` prints it as a sentence and exits. Its `code` is `DATABASE_IN_USE` or `DATABASE_LOCK_LOST`.
 - **Leave `advice` out unless the server knows better.** The refusal then ends with `DEFAULT_LOCK_ADVICE`: stop the other one, or wait for Postgres to drop a dead connection's lock. A server run one way only says so (`'Stop the other container first.'`).
 - A restarted container can start before the old one has stopped, so it waits `LOCK_DEFAULTS.waitMs` (15 s) for the holder to let go, and says who holds it.

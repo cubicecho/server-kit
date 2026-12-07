@@ -5,6 +5,7 @@
 - [Boot](#boot)
 - [The off mode](#the-off-mode)
 - [Guards](#guards)
+- [The pairing window](#the-pairing-window)
 - [Elsewhere in the kit](#elsewhere-in-the-kit)
 - [Moving off SECURE_LOCAL_NET](#moving-off-secure_local_net)
 
@@ -12,7 +13,7 @@
 |---|---|---|---|---|
 | `secure` | Required | Warned about at boot for a public URL | Refused (401) | Any |
 | `trusted` | Required | Fine | Answered while the server announces on the LAN | Loopback and private only |
-| `off` | None: a call without one acts as the owner | Fine | Answered | Loopback and private only; refuses to boot on a public bind |
+| `off` | None: a call without one acts as the owner | Fine | Answered | Loopback and private only; refuses to boot on a public bind or a public `serverUrl` |
 
 ## Boot
 
@@ -29,7 +30,7 @@ checkAuthMode({ mode: authMode, variable: VARIABLE, listenHost: HOST, serverUrl:
 - `AuthModeError` is a `DatabaseBootError`, so boot prints it as a sentence.
 - `authModeSchema` is the zod schema behind it (default `secure`), for an app that parses its whole environment with zod. `AuthMode` (`Secure`, `Trusted`, `Off`), `AUTH_MODES` and `DEFAULT_AUTH_MODE` name the values.
 - `warnStrayAuthVariables(env, variable, log?)` warns once each when an unprefixed `AUTH_MODE` or the retired `SECURE_LOCAL_NET` is set, since neither does anything. The app passes its env object; the kit never reads `process.env`.
-- `checkAuthMode({ mode, variable, listenHost?, serverUrl, log? })` logs the mode through `log`, a `Logger` (11-log.md), `consoleLogger` unless given: an `info` in `secure`, a `warn` in `trusted` and `off`, each with `authMode` in its fields. It warns about a plain-http `serverUrl` that is not loopback in `secure`, and in `off` throws `AuthModeError` unless the server listens on loopback or a private address. A wildcard bind (no host, `0.0.0.0`, `::`) passes only when every interface's address is private, as in a container on a bridge network.
+- `checkAuthMode({ mode, variable, listenHost?, serverUrl, log? })` logs the mode through `log`, a `Logger` (11-log.md), `consoleLogger` unless given: an `info` in `secure`, a `warn` in `trusted` and `off`, each with `authMode` in its fields. It warns about a plain-http `serverUrl` that is not loopback in `secure`, and in `off` throws `AuthModeError` unless the server listens on loopback or a private address (the ranges `isPrivateAddress` takes, below). A wildcard bind (no host, `0.0.0.0`, `::`) passes only when every interface's address is private, as in a container on a bridge network. `off` also throws when `serverUrl`'s host is not private by `isPrivateHost` (`db`: localhost, a dotless name, a private-use suffix such as `.lan`, or a private address): a public URL means a reverse proxy brings the internet in, and behind it every caller's `req.ip` is the proxy's private address, so the bind check alone would let anyone act as the owner.
 - `isPrivateAddress(ip)` is true for 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, ::1, fc00::/7 and fe80::/10, IPv4-mapped forms included, and false for any name. `isPrivateListen(host)` is the bind check above.
 
 ## The off mode
@@ -42,8 +43,8 @@ const contextFor = ownerWhenKeyless(appContextFor, { authMode, owner: () => owne
 // /mcp: contextFromRequest(contextFor)
 ```
 
-- `ownerWhenKeyless(contextFor, { authMode, owner, isCredentialed? })` returns the app's factory as it is outside `off`. In `off`, a call with no credential gets `owner(ip)`: the owner's principal as the app builds it for a signed-in owner, so graphql-casl lets it through. A credential that is sent still goes to the app's factory, so a bad one is refused as in every mode.
-- `hasCredential(headers)` is the default `isCredentialed`: a non-empty `Authorization`, or a better-auth session cookie (`…session_token`, any prefix).
+- `ownerWhenKeyless(contextFor, { authMode, owner, cookiePrefix?, isCredentialed? })` returns the app's factory as it is outside `off`. In `off`, a call with no credential gets `owner(ip)`: the owner's principal as the app builds it for a signed-in owner, so graphql-casl lets it through. A credential that is sent still goes to the app's factory, so a bad one is refused as in every mode.
+- `hasCredential(headers, cookiePrefix?)` is the default `isCredentialed`, with the `cookiePrefix` given: a non-empty `Authorization`, or the app's own better-auth session cookie, `<prefix>.session_token` or `<prefix>-session_token`, with or without `__Secure-`. `cookiePrefix` is the app's better-auth `advanced.cookiePrefix`, `better-auth` unless given. Another prefix's cookie is not a credential: apps on one host receive each other's cookies, whatever the port, so each app sets its own prefix and passes it here.
 - `/mcp`'s `contextFromRequest(contextFor, { authMode, owner })` wraps the factory the same way, for a door whose factory isn't already wrapped.
 - **No 401 and no metadata in `off`**: leave `mountProtectedResourceMetadata` and every `WWW-Authenticate` out (06-http.md), so an MCP client connects with the bare URL.
 

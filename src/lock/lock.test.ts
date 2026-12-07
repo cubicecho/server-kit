@@ -167,6 +167,22 @@ describe('holdPostgresLock', () => {
     });
   });
 
+  it("logs an onLost that throws, rather than throw it out of the connection's listener", async () => {
+    const session = new FakeSession(true);
+    const { promise, onLost, log } = hold(session);
+    onLost.mockImplementation(() => {
+      throw new Error('cannot stop');
+    });
+    await promise;
+    expect(() => session.emit('end')).not.toThrow();
+    expect(onLost).toHaveBeenCalledTimes(1);
+    expect(log.lines).toContainEqual({
+      level: 'error',
+      message: '[db] onLost threw while handling the lost database lock',
+      fields: { error: expect.objectContaining({ message: 'cannot stop' }) },
+    });
+  });
+
   it('tells of no loss while it is taking the lock or letting it go', async () => {
     const session = new FakeSession(new Error('terminated'));
     const taking = hold(session);
