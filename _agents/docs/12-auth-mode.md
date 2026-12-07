@@ -9,11 +9,13 @@
 - [Elsewhere in the kit](#elsewhere-in-the-kit)
 - [Moving off SECURE_LOCAL_NET](#moving-off-secure_local_net)
 
-| Mode | Credentials | Plain http | Keyless `server/discover` | Client addresses |
+| Mode | Credentials | Plain http | A keyless MCP request | Client addresses |
 |---|---|---|---|---|
-| `secure` | Required | Warned about at boot for a public URL | Refused (401) | Any |
-| `trusted` | Required | Fine | Answered while the server announces on the LAN | Loopback and private only |
+| `secure` | Required | Warned about at boot for a public URL | Refused (401), whatever its method | Any |
+| `trusted` | Required | Fine | Refused (401), but `server/discover` is answered while the server announces on the LAN | Loopback and private only |
 | `off` | None: a call without one acts as the owner | Fine | Answered | Loopback and private only; refuses to boot on a public bind or a public `serverUrl` |
+
+**What `trusted` trusts.** For 10 minutes after boot, anyone on the LAN can pair a provider and, by signing in through it, become the owner. A provider paired in that window stays paired, and since accounts are linked by email, it can sign in as any account whose email it vouches for. That is the trust `trusted` places in the LAN, by design. If the network isn't trusted, run `secure`.
 
 ## Boot
 
@@ -83,7 +85,7 @@ export const pairing = createPairingWindow({
 
 ## Elsewhere in the kit
 
-- `/mcp`'s `createDiscoverGate({ authMode, isAnnouncing, isCaller, message, challenge? })` goes in front of a generated door (07-mcp.md): a keyless `server/discover` passes in `off`, and in `trusted` while `isAnnouncing()`; one with a valid credential passes; the rest get a 401 with the challenge (none in `off`).
+- `/mcp`'s `createMcpGate({ authMode, isAnnouncing, isCaller, message, challenge? })` goes in front of a generated door (07-mcp.md) and guards every request: in `secure` and `trusted` one without a valid credential gets a 401 with the challenge, except, in `trusted`, a keyless `server/discover` while `isAnnouncing()`; in `off` everything passes and no challenge is sent. `createDiscoverGate` is its deprecated old name.
 - `/http`'s `checkHealth(db, version, log, authMode)` adds `authMode` to `/healthz`.
 - `/discovery`'s `graphqlEndpoint(names, { authMode })` lists no headers and says `auth: "none"` in `off`; `createLanAdvertiser`'s `options().authMode` drops the `_mcp._tcp` record's required headers in `off`. Neither TXT layout has a key for the mode.
 - `/discovery`'s `graphqlEndpoint(names, { pairPath })` adds `pairing: { url }` to the services entry, except in `off` (09-discovery.md).

@@ -2,7 +2,7 @@
 
 How a server offers `secure`, `trusted` and `off` with `/auth-mode`, read from its own prefixed variable, and what each mode changes in boot, the context, the doors and discovery.
 
-**Contents:** [The modes](#the-modes) · [Reading the mode](#reading-the-mode) · [Guards](#guards) · [The off mode](#the-off-mode) · [server/discover](#serverdiscover) · [The pairing window](#the-pairing-window) · [Discovery and health](#discovery-and-health) · [Moving off SECURE_LOCAL_NET](#moving-off-secure_local_net)
+**Contents:** [The modes](#the-modes) · [Reading the mode](#reading-the-mode) · [Guards](#guards) · [The off mode](#the-off-mode) · [The MCP gate](#the-mcp-gate) · [The pairing window](#the-pairing-window) · [Discovery and health](#discovery-and-health) · [Moving off SECURE_LOCAL_NET](#moving-off-secure_local_net)
 
 ## The modes
 
@@ -10,7 +10,7 @@ How a server offers `secure`, `trusted` and `off` with `/auth-mode`, read from i
 |---|---|---|---|
 | Credential | Required | Required | None: a call without one acts as the owner |
 | Plain http | Warned about at boot on a public URL | Fine | Fine |
-| Keyless `server/discover` | 401 | Answered while announcing | Answered |
+| A keyless MCP request | 401 | 401, but `server/discover` is answered while announcing | Answered |
 | 401 and protected-resource metadata | Served | Served | Left out |
 | Public client address | Served | 403 | 403 |
 | Public bind | Fine | Fine | Refuses to boot |
@@ -18,6 +18,8 @@ How a server offers `secure`, `trusted` and `off` with `/auth-mode`, read from i
 - **`secure` is today's behaviour.** Nothing changes for a server that sets nothing.
 - **A multi-user server offers only `secure`** (ravocal): `offered: [AuthMode.Secure]`, and any other value refuses to boot.
 - **`trusted` opens a pairing window**: for 10 minutes after boot, while no provider is paired and there is no account, anyone on a private address may pair one (see [The pairing window](#the-pairing-window)).
+
+**What `trusted` trusts.** For 10 minutes after boot, anyone on the LAN can pair a provider and, by signing in through it, become the owner. A provider paired in that window stays paired, and since accounts are linked by email, it can sign in as any account whose email it vouches for. That is the trust `trusted` places in the LAN, by design. If the network isn't trusted, run `secure`.
 
 ## Reading the mode
 
@@ -73,18 +75,16 @@ export const contextFor = ownerWhenKeyless(buildContext, { authMode, owner: (ip)
 
 - **`owner` builds the context a signed-in owner would get**: the first admin (`claimFirstAdmin`, auth.md), with the same abilities. A server with no owner yet (before setup) throws there, which reaches the client as an error.
 - **A credential that is sent is still checked.** `ownerWhenKeyless` hands it to the app's factory, so a bad key is refused, never upgraded to owner. A credential is an `Authorization` header or the app's own better-auth session cookie (`hasCredential`).
-- **A server that uses session cookies passes its `cookiePrefix`** (better-auth's `advanced.cookiePrefix`) to `ownerWhenKeyless` and `createDiscoverGate`, and gives each app its own. A browser sends every app on one host the same cookies whatever the port, so with the default `better-auth` prefix on two apps, signing in to one sends that session to the other, and in `off` it takes the owner context away. Only `<prefix>.session_token` and `<prefix>-session_token`, with or without `__Secure-`, count.
+- **A server that uses session cookies passes its `cookiePrefix`** (better-auth's `advanced.cookiePrefix`) to `ownerWhenKeyless` and `createMcpGate`, and gives each app its own. A browser sends every app on one host the same cookies whatever the port, so with the default `better-auth` prefix on two apps, signing in to one sends that session to the other, and in `off` it takes the owner context away. Only `<prefix>.session_token` and `<prefix>-session_token`, with or without `__Secure-`, count.
 - **No 401 and no metadata**: keep `mountProtectedResourceMetadata` and every challenge in one place in `createApp` (mcp.md) and leave them out when `authMode === AuthMode.Off`, so an MCP client connects with the bare URL: `claude mcp add --transport http notes http://nas.lan:4000/mcp`.
 - **Wrap once.** A door handed an already-wrapped factory takes `contextFromRequest(contextFor)`; `contextFromRequest(buildContext, { authMode, owner })` is the same for a door whose factory isn't.
 
-## server/discover
+## The MCP gate
 
-A door answers `server/discover` without a key **only in `trusted`, and only while the server announces itself on the LAN** (its `isWanted` switch to `createLanAdvertiser`). In `secure` it stays behind the key like every other request, even while announcing; the keyless way to learn what a door is, is its protected-resource metadata (mcp.md). In `off` everything is open anyway.
-
-The SDK answers `server/discover` before `contextFromRequest` runs, so a generated door is open whatever its context does. Put the gate in front:
+A generated door needs a key for **every request** in `secure` and `trusted`: `initialize`, `tools/list`, `server/discover`, notifications, batches, GET and DELETE. graphql-mcp reads `contextFromRequest` only when a tool is called, so a door is open to everything else whatever its context does, and its tool list, generated from the schema, names every table and field. The 2026-07-28 spec also expects a protected server to answer any request without a token with a 401. Put the gate in front:
 
 ```ts
-const gate = createDiscoverGate({
+const gate = createMcpGate({
   authMode,
   isAnnouncing: () => announcing(),
   isCaller: async (headers, ip) => (await contextFor(headers, ip)).userId !== null,
@@ -94,10 +94,15 @@ const gate = createDiscoverGate({
 app.all('/mcp', express.json({ limit: HTTP_DEFAULTS.bodyLimit }), gate, mcpHandler);
 ```
 
+- **`secure`:** a request without a valid credential (as `isCaller` judges it) gets a 401 with the challenge, in JSON-RPC's envelope with the request's id. So does one with a bad credential. A keyless client can't even connect.
+- **`trusted`:** the same, but a keyless `server/discover` is answered **while the server announces itself on the LAN** (its `isWanted` switch to `createLanAdvertiser`), so a client that found the door there can ask what it is. Its first real request still needs the key.
+- **`off`:** everything passes, with no challenge. A `server/discover` with a bad credential is refused, and the context refuses one sent with anything else.
+- **`isCaller` runs on every credentialed request,** so a tool call reads the context twice: keep it a key lookup.
 - **`isAnnouncing` reads the same switch** as `createLanAdvertiser`'s `isWanted`, per request, so turning announcing off closes the keyless answer at once.
 - **The bypass is `isKeylessDiscover(req)`**, mcp-host's, re-exported from `/mcp`: a single POSTed `server/discover` on the 2026-07-28 path (`isLegacyRequest` says not legacy). It ignores credentials, since the answer is the same with or without one. A hand-written door uses it in its own key check: `authMode === AuthMode.Trusted && announcing() && (await isKeylessDiscover(req))`.
-- **Why not always:** the 2026-07-28 spec treats `server/discover` as an ordinary request on a protected server (401 without a token), and its answer carries `instructions`, which can name tenant data. A server nobody found on the LAN gains nothing from answering it keylessly.
-- **Test a refusal by calling**: a modern client refused at discover fails `connect`; one let through fails its first real call.
+- **Why `server/discover` is not always open:** its answer carries `instructions`, which can name tenant data, and a server nobody found on the LAN gains nothing from answering it keylessly. In `secure` the keyless way to learn what a door is, is its protected-resource metadata (mcp.md).
+- **`createDiscoverGate` is the old, deprecated name** of `createMcpGate`, from when it guarded only `server/discover`. It now guards everything too.
+- **Test a refusal by calling**: in `trusted` while announcing, a modern client connects keylessly and fails its first real call.
 
 ## The pairing window
 

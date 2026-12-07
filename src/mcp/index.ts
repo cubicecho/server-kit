@@ -9,7 +9,12 @@ export {
   SUPPORTED_PROTOCOL_VERSIONS,
 } from '@cubicecho/mcp-host';
 export { MCP_DEFAULTS, type McpSettings } from './defaults.ts';
-export { createDiscoverGate, type DiscoverGateOptions } from './discover-gate.ts';
+export {
+  createDiscoverGate,
+  createMcpGate,
+  type DiscoverGateOptions,
+  type McpGateOptions,
+} from './gate.ts';
 export {
   isDiscoverRequest,
   isJsonRpcResponse,
