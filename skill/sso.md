@@ -125,16 +125,16 @@ export async function mayChangeSignIn(db: DB, userId: string | null, gate: Setup
   if (userId !== null && (await isAdmin(db, userId))) {
     return true;
   }
-  if (await pairing.isAdmitted()) {
-    return true;
+  if (await hasUsers(db)) {
+    return false;
   }
-  return (await hasUsers(db)) === false && gate.isAdmitted();
+  return gate.isAdmitted() || (await pairing.isAdmitted());
 }
 ```
 
-- **Whoever may set the instance up, while there are no accounts; only the admin after.** Otherwise a stranger could point sign-in at a provider of their own and, with accounts linked by address, sign in as anyone.
+- **Whoever may set the instance up, while there are no accounts; only the admin after.** Otherwise a stranger could point sign-in at a provider of their own and, with accounts linked by address, sign in as anyone. So `hasUsers` is asked before either way in, the pairing window included.
 - **The plugin asks `canPair` with a user and nothing else**, so `pairSso` runs the call as the caller: `gate.as(code, () => ctx.auth.api.pairOidcProvider(…))`, and `gate.isAdmitted()` answers for that code inside it. It says nothing about accounts, so `hasUsers` is still asked.
-- **In `trusted`, the pairing window admits a caller too** (auth-modes.md, "The pairing window"): `pairing.as(ctx.ip, () => gate.as(code, …))` around the same call. It shuts at the first pairing, so it never lets anyone change a paired provider.
+- **In `trusted`, the pairing window admits a caller too** (auth-modes.md, "The pairing window"): `pairing.as(ctx.ip, () => gate.as(code, …))` around the same call. It shuts at the first pairing and at the first account, so it never lets anyone change a paired provider or pair one over an account. It asks `hasAccounts` itself, so a `canPair` that asks it first still can't let a stranger in.
 - `claimFirstAdmin` is one `UPDATE … WHERE NOT EXISTS (SELECT 1 FROM users WHERE is_admin)`, so two first sign-ins at once can't both claim it.
 
 ## sso/resolvers.ts: the app's GraphQL
