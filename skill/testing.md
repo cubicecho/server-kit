@@ -6,7 +6,7 @@ The checks `/testing` registers, and the tests every server has for what it wire
 [MCP budget](#the-mcp-budget-every-server-with-mcp) · [The sign-in throttle](#the-sign-in-throttle) ·
 [The real app over HTTP](#httpapptestts-the-real-app-over-http)
 
-`@cubicecho/server-kit/testing` imports Vitest and PGlite, which are dev dependencies. Import it from tests only.
+`@cubicecho/server-kit/testing` imports Vitest, a dev dependency, and loads PGlite only when `checkPostgresVersion`'s test runs, so a server that does not call it need not install PGlite. Import it from tests only.
 
 ## db/schema-conventions.test.ts (every server)
 

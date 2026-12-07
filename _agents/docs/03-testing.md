@@ -2,6 +2,8 @@
 
 `@cubicecho/server-kit/testing` registers Vitest tests that hold an app to the backend standard: its tables, and the Postgres it runs.
 
+Its optional peers are `vitest`, which the entry imports, and `@electric-sql/pglite`, which only `checkPostgresVersion` loads, when its test runs. An app that uses only `checkSchemaConventions` or `checkMcpBudget` need not install PGlite.
+
 ```ts
 import { resolve } from 'node:path';
 import { checkPostgresVersion, checkSchemaConventions } from '@cubicecho/server-kit/testing';
