@@ -1,13 +1,16 @@
 import { SqlState } from '../consts.ts';
 import { consoleLogger, type Logger } from '../log/logger.ts';
-import { createDatabase, maintenanceTarget, type OpenAdmin, openAdmin } from './create.ts';
+import { appDatabase, createDatabase, type OpenAdmin, openAdmin } from './create.ts';
 import type { DatabaseSettings } from './defaults.ts';
-import { DatabaseBootError, errorCode, parseDatabaseUrl } from './errors.ts';
+import { type ConnectionString, isSocket, readConnectionString, SCHEME_SEPARATOR } from './driver.ts';
+import { DatabaseBootError, errorCode } from './errors.ts';
 import { type PostgresNeeds, requirePostgres } from './version.ts';
 import { isStillStarting, type Queryable, waitForDatabase } from './wait.ts';
 
-/** Postgres's port, shown when a connection string names none. */
-const DEFAULT_POSTGRES_PORT = '5432';
+/** Postgres's port, shown when the driver has none for a host. */
+const DEFAULT_POSTGRES_PORT = 5432;
+/** The name postgres-js gives a socket file in its directory, before the port. */
+const SOCKET_FILE_PREFIX = '.s.PGSQL.';
 /** Drops every line: the server is checked again, and warned about, once the database is there. */
 const QUIET: Logger = { info: () => {}, warn: () => {}, error: () => {} };
 
@@ -79,7 +82,7 @@ async function waitOrCreate(db: Queryable, { url, settings, needs, log, open }: 
     }
     const created = await createDatabase(url, open, (server) => requirePostgres(server, needs, QUIET));
     if (created) {
-      const { database } = maintenanceTarget(url);
+      const database = appDatabase(url);
       log.info(`[db] created database "${database}"`, { database });
     }
     await waitForDatabase(db, settings, log);
@@ -87,17 +90,49 @@ async function waitOrCreate(db: Queryable, { url, settings, needs, log, open }: 
 }
 
 /**
+ * Where the driver connects, for a message: each host with its port, or the socket file.
+ *
+ * @param url - The connection string.
+ * @returns The places, or null when the driver cannot read the string, or a host may be part of the credentials.
+ */
+function serverOf(url: string): string | null {
+  let connection: ConnectionString;
+  try {
+    connection = readConnectionString(url);
+  } catch {
+    return null;
+  }
+  const { host, port } = connection.options;
+  // Everything up to the last `@` holds the userinfo, wherever the driver ended it: a password with an unencoded `/`
+  // leaves part of itself as a host in postgres-js 4.
+  const rest = url.slice(url.indexOf(SCHEME_SEPARATOR) + SCHEME_SEPARATOR.length);
+  const userinfo = rest.slice(0, Math.max(rest.lastIndexOf('@'), 0));
+  const mayHoldCredentials = host.some((name) => name === '' || userinfo.includes(name));
+  if (mayHoldCredentials) {
+    return null;
+  }
+  const places = host.map((name, index) => {
+    const at = port[index] ?? DEFAULT_POSTGRES_PORT;
+    if (isSocket(name)) {
+      return `${name}/${SOCKET_FILE_PREFIX}${at}`;
+    }
+    return name.includes(':') ? `[${name}]:${at}` : `${name}:${at}`;
+  });
+  return places.join(', ');
+}
+
+/**
  * Says that a server cannot be reached, without its credentials.
  *
  * @param url - The connection string.
  * @param code - Why, as the driver put it.
- * @returns The message.
- * @throws {@link DatabaseBootError} If the connection string is not a URL.
+ * @returns The message. It names no place when the driver cannot read the string, rather than lose the error.
  */
 function unreachable(url: string, code: string | undefined): string {
-  const { hostname, port } = parseDatabaseUrl(url);
+  const where = serverOf(url);
+  const at = where === null ? '' : ` at ${where}`;
   return (
-    `Cannot reach Postgres at ${hostname}:${port || DEFAULT_POSTGRES_PORT} (${code}). ` +
+    `Cannot reach Postgres${at} (${code}). ` +
     'Check DATABASE_URL, and that the database is up and reachable from here. With a remote Docker daemon, a port ' +
     "published on 127.0.0.1 is on the daemon host's loopback."
   );
