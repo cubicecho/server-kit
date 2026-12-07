@@ -38,7 +38,10 @@ const schema = buildSchema(`
   input CreateTaskInput { name: String!, notes: String }
   type Run { id: ID, output: String }
   type Task { id: ID, name: String, runs: [Run!]! }
-  type Query { tasks(where: TaskFilters, orderBy: TaskOrderBy): [Task!]!, caller: String }
+  interface Item { id: ID }
+  type Note implements Item { id: ID, text: String }
+  type Folder implements Item { id: ID, owner: Run }
+  type Query { tasks(where: TaskFilters, orderBy: TaskOrderBy): [Task!]!, items: [Item!]!, caller: String }
   type Mutation { createTask(values: CreateTaskInput!): Task, deleteTask(id: ID!): Task }
 `);
 
@@ -153,6 +156,21 @@ describe.each(ERAS)('the MCP helpers, through a real client on the $era era', ({
     const answer = JSON.stringify(await client.callTool({ name: 'tasks', arguments: {} }));
     expect(answer).toContain('\\"n\\"');
     expect(answer).not.toContain('long');
+  });
+
+  it("selects what each implementation of an interface adds, at the kit's depth", async () => {
+    const { items } = schema.getQueryType()?.getFields() ?? {};
+    if (items !== undefined) {
+      items.resolve = () => [
+        { __typename: 'Note', id: '3', text: 'note text' },
+        { __typename: 'Folder', id: '4', owner: { id: '5', output: 'owner output' } },
+      ];
+    }
+    const answer = JSON.stringify(await client.callTool({ name: 'items', arguments: {} }));
+    expect((await tool('items')).description).toContain('... on Note { text }');
+    expect(answer).toContain('note text');
+    expect(answer).toContain('\\"4\\"');
+    expect(answer).not.toContain('owner output');
   });
 
   it('puts a hint above the description, and only where there is one', async () => {
