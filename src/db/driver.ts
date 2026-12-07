@@ -2,7 +2,7 @@ import postgres from 'postgres';
 import { DatabaseBootError } from './errors.ts';
 
 /** What sits between a connection string's scheme and the rest. */
-const SCHEME_SEPARATOR = '://';
+export const SCHEME_SEPARATOR = '://';
 
 /** The options postgres-js resolved from a connection string that the kit reads. 3.4 and 4 agree on these. */
 export interface DriverOptions {
@@ -24,6 +24,16 @@ export interface ConnectionString {
   path: string;
   /** The query, as the driver reads it: the part after the hosts, never anything in the userinfo. */
   query: URLSearchParams;
+}
+
+/**
+ * Whether a host the driver connects to is a unix socket: postgres-js reads a host with a slash as its directory.
+ *
+ * @param host - One of the driver's hosts.
+ * @returns true for a socket directory.
+ */
+export function isSocket(host: string): boolean {
+  return host.includes('/');
 }
 
 /**

@@ -1,4 +1,4 @@
-import { type ConnectionString, readConnectionString } from './driver.ts';
+import { type ConnectionString, isSocket, readConnectionString } from './driver.ts';
 
 /**
  * Domain suffixes reserved for, or conventionally used on, private networks.
@@ -68,16 +68,6 @@ export function isPrivateHost(hostname: string): boolean {
 
   // Loopback, unique-local fc00::/7, then link-local fe80::/10. Only an address has a colon: fd.example.com is a name.
   return hostname.includes(':') && /^(::1$|f[cd]|fe[89ab])/.test(hostname);
-}
-
-/**
- * Whether a host the driver connects to is a unix socket: postgres-js reads a host with a slash as its directory.
- *
- * @param host - One of the driver's hosts.
- * @returns true for a socket directory.
- */
-function isSocket(host: string): boolean {
-  return host.includes('/');
 }
 
 /**

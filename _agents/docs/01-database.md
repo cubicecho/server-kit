@@ -27,6 +27,8 @@ await migrate(db, { migrationsFolder: 'drizzle' });
 - `extensions` names what the migrations create. It asks what the server can create, so the migration still creates it.
 - A server older than `MIN_POSTGRES_MAJOR` (18) is refused. One newer than `testedMajor` gets a `warn` through `log`; it defaults to `TESTED_POSTGRES_MAJOR`, the newest the kit is tested on.
 - The database it creates is the one the installed driver connects to: postgres-js 4 percent-decodes the URL's path (`/my%20app` is `my app`), 3.4 does not.
+- It reads `url` as the installed postgres-js does, so any string the driver takes works: a host list (`h1:5432,h2:5433`) and, on 4, a unix socket or a host in the query (`?host=/var/run/postgresql`). It creates the database over a connection to `postgres` opened from `url` itself with the driver's `database` option, never a rewritten URL. A test that replaces it passes `open`, an `OpenAdmin`: `(url, database) => AdminClient`, where `database` is the one to connect to in place of the one `url` names.
+- When nothing answers, the `DatabaseBootError` names every host and port the driver tried, or its socket file, and keeps the driver's error as `cause`. When the driver cannot read the string it names no place rather than fail on the message. No message holds a credential.
 - `log` is a `Logger` (11-log.md), `consoleLogger` unless given. A retry is a `warn` with `code` and `delayMs`, a database it created an `info` with `database`.
 - `connectTimeoutMs`, `firstRetryDelayMs`, `maxRetryDelayMs` and `retryBackoffFactor` override `DATABASE_DEFAULTS`.
 - Any other error is the driver's own, such as a wrong password. Let it surface.
