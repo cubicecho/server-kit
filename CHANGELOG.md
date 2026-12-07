@@ -1,3 +1,10 @@
+## [0.27.1](https://github.com/cubicecho/server-kit/compare/v0.27.0...v0.27.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **skill:** keep the kit's Versions row on the released version ([2c374dc](https://github.com/cubicecho/server-kit/commit/2c374dcc50ff48ea1c233216be495ff258167819))
+
 # [0.27.0](https://github.com/cubicecho/server-kit/compare/v0.26.0...v0.27.0) (2026-12-07)
 
 
