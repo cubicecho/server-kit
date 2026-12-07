@@ -16,6 +16,8 @@ export const SqlState = {
   /** An insert hit a unique index. */
   UniqueViolation: '23505',
 } as const;
+/** One of the Postgres error codes the kit reads. */
+export type SqlState = (typeof SqlState)[keyof typeof SqlState];
 
 /** Milliseconds in one second. */
 export const MS_PER_SECOND = 1000;
