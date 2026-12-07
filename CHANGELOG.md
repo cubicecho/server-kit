@@ -1,3 +1,10 @@
+# [0.26.0](https://github.com/cubicecho/server-kit/compare/v0.25.0...v0.26.0) (2026-12-07)
+
+
+### Features
+
+* **deps:** take graphql 17, and hold depth and aliases without graphql-armor ([a889549](https://github.com/cubicecho/server-kit/commit/a889549b60ca44218513da67e2b789833ca5a2e9))
+
 # [0.25.0](https://github.com/cubicecho/server-kit/compare/v0.24.1...v0.25.0) (2026-12-06)
 
 
