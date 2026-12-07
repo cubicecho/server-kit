@@ -50,7 +50,7 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 | `drizzle-orm`, `drizzle-kit` | `1.0.0-rc.5`, exact |
 | `@vantreeseba/drizzle-graphql` | ^19 |
 | `postgres` | ^4 or ^3.4 (^3.4 ends the process when a connection drops mid-transaction, so take ^4) |
-| `graphql` | ^16 |
+| `graphql` | ^17 or ^16 (take ^17; with graphql-casl, `"overrides": { "graphql-middleware": { "graphql": "$graphql" } }` in package.json, since graphql-middleware's peer range stops at 16) |
 | `graphql-yoga` | ^6 |
 | `express` | ^5 |
 | `better-auth`, `@better-auth/sso`, `@better-auth/api-key` | >=1.7.28 <1.8.0 (they move together, one minor at a time) |

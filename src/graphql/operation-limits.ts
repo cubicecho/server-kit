@@ -1,17 +1,18 @@
-import { maxAliasesRule } from '@escape.tech/graphql-armor-max-aliases';
-import { maxDepthRule } from '@escape.tech/graphql-armor-max-depth';
 import {
   type DocumentNode,
   type ExecutionArgs,
+  type FragmentDefinitionNode,
   GraphQLError,
   type GraphQLSchema,
+  Kind,
   Lexer,
   type ParseOptions,
   parse,
+  SchemaMetaFieldDef,
+  type SelectionSetNode,
   Source,
   TokenKind,
   TypeNameMetaFieldDef,
-  validate,
 } from 'graphql';
 import {
   type ComplexityEstimator,
@@ -85,6 +86,95 @@ function priceOf({ schema, document, operationName, variables = {} }: Operation,
   }
 }
 
+/** What a selection set measures, given what each named fragment it spreads measures. */
+type Measure = (selectionSet: SelectionSetNode, spread: (name: string) => number) => number;
+
+/**
+ * Binds a measure to a document, reading each fragment once however often it is spread. A fragment the document
+ * lacks, or one already being measured (a cycle, which validation refuses), measures nothing.
+ *
+ * @param document - The document, whose fragments a spread names.
+ * @param measure - The measure.
+ * @returns What a selection set in the document measures.
+ */
+function measuring(document: DocumentNode, measure: Measure): (selectionSet: SelectionSetNode) => number {
+  const fragments = new Map<string, FragmentDefinitionNode>();
+  for (const definition of document.definitions) {
+    if (definition.kind === Kind.FRAGMENT_DEFINITION) {
+      fragments.set(definition.name.value, definition);
+    }
+  }
+  const measured = new Map<string, number>();
+  const spread = (name: string): number => {
+    const known = measured.get(name);
+    if (known !== undefined) {
+      return known;
+    }
+    const fragment = fragments.get(name);
+    if (fragment === undefined) {
+      return 0;
+    }
+    measured.set(name, 0);
+    const value = measure(fragment.selectionSet, spread);
+    measured.set(name, value);
+    return value;
+  };
+  return (selectionSet) => measure(selectionSet, spread);
+}
+
+/**
+ * How many fields deep a selection set nests. A fragment adds no level, and introspection's `__schema` counts
+ * nothing, so a client's schema fetch is held only by the introspection gate.
+ *
+ * @param selectionSet - The selection set.
+ * @param spread - What a named fragment measures.
+ * @returns The depth.
+ */
+const depthOf: Measure = (selectionSet, spread) => {
+  let depth = 0;
+  for (const selection of selectionSet.selections) {
+    if (selection.kind === Kind.FIELD) {
+      if (selection.name.value !== SchemaMetaFieldDef.name) {
+        depth = Math.max(depth, 1 + (selection.selectionSet ? depthOf(selection.selectionSet, spread) : 0));
+      }
+    } else if (selection.kind === Kind.INLINE_FRAGMENT) {
+      depth = Math.max(depth, depthOf(selection.selectionSet, spread));
+    } else {
+      depth = Math.max(depth, spread(selection.name.value));
+    }
+  }
+  return depth;
+};
+
+/**
+ * How many aliases a selection set uses, counting a fragment's each time it is spread. An alias of `__typename`, or
+ * one named `__typename`, is free, since clients add them.
+ *
+ * @param selectionSet - The selection set.
+ * @param spread - What a named fragment measures.
+ * @returns The count.
+ */
+const aliasesOf: Measure = (selectionSet, spread) => {
+  let aliases = 0;
+  for (const selection of selectionSet.selections) {
+    if (selection.kind === Kind.FIELD) {
+      const isFree =
+        selection.name.value === TypeNameMetaFieldDef.name || selection.alias?.value === TypeNameMetaFieldDef.name;
+      if (selection.alias !== undefined && isFree === false) {
+        aliases++;
+      }
+      if (selection.selectionSet) {
+        aliases += aliasesOf(selection.selectionSet, spread);
+      }
+    } else if (selection.kind === Kind.INLINE_FRAGMENT) {
+      aliases += aliasesOf(selection.selectionSet, spread);
+    } else {
+      aliases += spread(selection.name.value);
+    }
+  }
+  return aliases;
+};
+
 /**
  * Refuses a document with more than `maxTokens` tokens. It reads no further than one past the limit, so a long
  * document costs no more than a short one. A malformed one is left for the parse to report.
@@ -138,23 +228,20 @@ export function parseWithinLimits(
  */
 export function assertWithinLimits(operation: Operation, overrides: Partial<OperationLimitSettings> = {}): void {
   const { maxDepth, maxAliases, maxCost, defaultFieldCost } = withDefaults(OPERATION_LIMIT_DEFAULTS, overrides);
-  // Armor's own error has no code, so each rule throws ours in its place.
-  const refuse = (message: string) => () => {
-    throw tooComplex(message);
-  };
-  validate(operation.schema, operation.document, [
-    maxDepthRule({
-      n: maxDepth,
-      flattenFragments: true,
-      propagateOnRejection: false,
-      onReject: [refuse(`A query may nest at most ${maxDepth} levels deep.`)],
-    }),
-    maxAliasesRule({
-      n: maxAliases,
-      propagateOnRejection: false,
-      onReject: [refuse(`A query may use at most ${maxAliases} aliases.`)],
-    }),
-  ]);
+  // Every operation in the document, not only the one that runs, so a document is refused whichever is named.
+  const depthIn = measuring(operation.document, depthOf);
+  const aliasesIn = measuring(operation.document, aliasesOf);
+  for (const definition of operation.document.definitions) {
+    if (definition.kind !== Kind.OPERATION_DEFINITION) {
+      continue;
+    }
+    if (depthIn(definition.selectionSet) > maxDepth) {
+      throw tooComplex(`A query may nest at most ${maxDepth} levels deep.`);
+    }
+    if (aliasesIn(definition.selectionSet) > maxAliases) {
+      throw tooComplex(`A query may use at most ${maxAliases} aliases.`);
+    }
+  }
   const cost = priceOf(operation, defaultFieldCost);
   if (cost > maxCost) {
     throw tooComplex(`This query costs ${cost}; the most one may cost is ${maxCost}. Ask for fewer rows.`);

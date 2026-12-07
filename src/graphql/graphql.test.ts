@@ -275,6 +275,43 @@ describe('assertWithinLimits', () => {
     const document = parse('query ($n: Int!) { a(n: $n) }');
     expect(() => assertWithinLimits({ schema, document })).not.toThrow();
   });
+
+  describe('depth and aliases', () => {
+    const tree = buildSchema('type Query { node: Node } type Node { id: ID child: Node }');
+    const limits = { maxDepth: 2, maxAliases: 2, maxCost: 1_000 };
+    const check = (query: string) => () => assertWithinLimits({ schema: tree, document: parse(query) }, limits);
+
+    it.each([
+      ['nests no deeper than the limit', '{ node { id } }'],
+      [
+        'adds no level for a fragment, spread or inline',
+        '{ node { ...F ... on Node { id } } } fragment F on Node { id }',
+      ],
+      ['counts nothing under __schema', '{ __schema { types { fields { type { name } } } } }'],
+      ['counts no alias of __typename', '{ a: __typename b: __typename __typename: id c: node { id } }'],
+      ['counts aliases up to the limit', '{ a: node { id } b: node { id } }'],
+    ])('lets one through that %s', (_name, query) => {
+      expect(check(query)).not.toThrow();
+    });
+
+    it.each([
+      ['too deep', '{ node { child { id } } }', /nest at most 2 levels/],
+      ['too deep through a fragment', '{ node { ...F } } fragment F on Node { child { id } }', /nest at most 2/],
+      ['too aliased', '{ a: node { id } b: node { id } c: node { id } }', /at most 2 aliases/],
+      [
+        'too aliased by a fragment spread again',
+        '{ node { ...F } x: node { ...F } } fragment F on Node { a: id }',
+        /at most 2 aliases/,
+      ],
+      [
+        'too deep in an operation that is not the one named',
+        'query A { node { id } } query B { node { child { id } } }',
+        /nest at most 2/,
+      ],
+    ])('refuses one that is %s', (_name, query, message) => {
+      expect(check(query)).toThrow(message);
+    });
+  });
 });
 
 describe('errors', () => {
