@@ -115,7 +115,15 @@ describe('graphqlEndpoint with a pairing page', () => {
   });
 
   it('refuses a pairPath that would leave the server', () => {
-    for (const pairPath of ['pair', '//evil.example/pair', '/\\evil.example', 'https://evil.example/pair']) {
+    for (const pairPath of [
+      'pair',
+      '//evil.example/pair',
+      '/\\evil.example',
+      'https://evil.example/pair',
+      '/\t/evil.example',
+      '/\n/evil.example',
+      '/\r/evil.example',
+    ]) {
       expect(() => graphqlEndpoint(names, { pairPath })).toThrow(TypeError);
     }
   });
