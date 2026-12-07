@@ -1,12 +1,13 @@
-import {
-  type AdvertisedGraphqlApi,
-  DEFAULT_GRAPHQL_PATH,
-  type GraphqlServiceContext,
-  type GraphqlServiceDraft,
+// Types only: a server that announces no GraphQL API loads the entry without graphql-mdns-discovery.
+import type {
+  AdvertisedGraphqlApi,
+  GraphqlServiceContext,
+  GraphqlServiceDraft,
 } from '@cubicecho/graphql-mdns-discovery';
 import { AuthMode } from '../auth-mode/mode.ts';
 import { authHeaders } from './headers.ts';
 import type { DiscoveryNames } from './names.ts';
+import { DEFAULT_GRAPHQL_PATH } from './paths.ts';
 
 /** What the entry says for a server in the `off` auth mode. The document's entries are open, so it may say more. */
 const NO_AUTH = 'none';
