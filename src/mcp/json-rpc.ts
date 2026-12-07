@@ -11,6 +11,9 @@ import type { HttpStatus } from '../http/status.ts';
 /** JSON-RPC's code for a request the server refuses before reading it, as the MCP SDK's own examples use. */
 export const JSON_RPC_REFUSED = -32_000;
 
+/** JSON-RPC's code for a request the server could not answer because something on its side failed. */
+export const JSON_RPC_INTERNAL_ERROR = -32_603;
+
 /**
  * Answers in JSON-RPC's error envelope, before an MCP server reads the request: a missing key, a method a stateless
  * door has no use for.
@@ -20,17 +23,51 @@ export const JSON_RPC_REFUSED = -32_000;
  * @param message - What the client is told.
  * @param [challenge] - For a 401 (or a 403 for scope): sent as `WWW-Authenticate: Bearer resource_metadata="…"`, which
  *   an MCP client starts OAuth discovery from. Leave it out where the server serves no metadata.
+ * @param [id] - The request's id, so the client can match the answer to it (`jsonRpcIdOf(req.body)`). Null when it is
+ *   not known.
  */
 export function refuseJsonRpc(
   response: Response,
   status: HttpStatus,
   message: string,
   challenge?: BearerChallenge,
+  id: RequestId | null = null,
 ): void {
   if (challenge !== undefined) {
     response.set('WWW-Authenticate', bearerChallenge(challenge));
   }
-  response.status(status).json({ jsonrpc: '2.0', error: { code: JSON_RPC_REFUSED, message }, id: null });
+  answerJsonRpcError(response, status, { code: JSON_RPC_REFUSED, message }, id);
+}
+
+/**
+ * Sends JSON-RPC's error envelope.
+ *
+ * @param response - The answer.
+ * @param status - The HTTP status.
+ * @param error - The JSON-RPC error: its code, and what the client is told.
+ * @param id - The request's id, or null when it is not known.
+ */
+export function answerJsonRpcError(
+  response: Response,
+  status: HttpStatus,
+  error: { code: number; message: string },
+  id: RequestId | null,
+): void {
+  response.status(status).json({ jsonrpc: '2.0', error, id });
+}
+
+/**
+ * Reads a request's JSON-RPC id from its parsed body, for an answer sent before the server reads it.
+ *
+ * @param body - The parsed body.
+ * @returns Its id when it is a string or a number, otherwise null (a batch, a notification, a body that is not JSON-RPC).
+ */
+export function jsonRpcIdOf(body: unknown): RequestId | null {
+  const isObject = typeof body === 'object' && body !== null && Array.isArray(body) === false;
+  if (isObject && 'id' in body && (typeof body.id === 'string' || typeof body.id === 'number')) {
+    return body.id;
+  }
+  return null;
 }
 
 /** The 2026-07-28 request that asks a server what it is: its protocol versions, capabilities and name. */
