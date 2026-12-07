@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { sql } from 'drizzle-orm';
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
@@ -6,7 +5,8 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { recordingLogger } from '../log/recorder.fixture.ts';
-import { createDatabase, maintenanceTarget } from './create.ts';
+import { appDatabase, createDatabase, openAdmin } from './create.ts';
+import { IS_DRIVER_3 } from './driver.fixture.ts';
 import { coded } from './errors.fixture.ts';
 import { DatabaseBootError } from './errors.ts';
 import { prepareDatabase } from './prepare.ts';
@@ -19,12 +19,6 @@ const SERVER = process.env.TEST_POSTGRES_URL ?? '';
 const OLD_SERVER = process.env.TEST_OLD_POSTGRES_URL ?? '';
 /** How long PGlite may take to start while every other test file runs. */
 const PGLITE_START_MS = 30_000;
-/** Whether the installed postgres-js percent-decodes a URL's database: 4 does, 3.4 (CI's lowest peers) does not. */
-const DRIVER_DECODES = (() => {
-  const manifest = new globalThis.URL('../package.json', import.meta.resolve('postgres'));
-  const { version } = JSON.parse(readFileSync(manifest, 'utf8')) as { version: string };
-  return version.startsWith('3.') === false;
-})();
 
 /**
  * A maintenance connection that answers, or fails with `failure`.
@@ -46,7 +40,7 @@ function admin(failure?: unknown, version = 180_000) {
     }),
     end: vi.fn(async () => {}),
   };
-  return { client, open: vi.fn((_url: string) => client) };
+  return { client, open: vi.fn((_url: string, _database: string) => client) };
 }
 
 /** A version check that lets any server through. */
@@ -75,28 +69,26 @@ function server(number: number, { wrapped = false, extensions = [] as string[], 
   return { execute };
 }
 
-describe('maintenanceTarget', () => {
-  it('keeps the credentials, host and options, and swaps the database', () => {
-    expect(maintenanceTarget(URL)).toEqual({
-      database: 'app',
-      maintenanceUrl: 'postgres://app:secret@db.lan:5438/postgres?sslmode=disable',
-    });
+describe('appDatabase', () => {
+  it('names the database the installed driver connects to', () => {
+    expect(appDatabase(URL)).toBe('app');
+    expect(appDatabase('postgres://u@h/my%20app')).toBe(IS_DRIVER_3 ? 'my%20app' : 'my app');
+    expect(appDatabase('postgres://u@h/bad%zz')).toBe('bad%zz');
   });
 
-  it('names the database the installed driver connects to', () => {
-    expect(maintenanceTarget('postgres://u@h/my%20app').database).toBe(DRIVER_DECODES ? 'my app' : 'my%20app');
-    expect(maintenanceTarget('postgres://u@h/bad%zz').database).toBe('bad%zz');
+  it('reads a connection string the driver takes and a URL does not', () => {
+    expect(appDatabase('postgres://u:secret@h1:5432,h2:5433/app')).toBe('app');
   });
 
   it('refuses a URL that names no database, and says how to name one', () => {
-    expect(() => maintenanceTarget('postgres://app@h')).toThrow(/Add its name as the path/);
+    expect(() => appDatabase('postgres://app@h')).toThrow(/Add its name as the path/);
   });
 
-  it('refuses a string that is not a URL without repeating it, since it holds the password', () => {
-    const unparsable = 'postgres://app:hunter2@db.lan:not-a-port/app';
+  it('refuses a string the driver cannot read without repeating it, since it holds the password', () => {
+    const unreadable = 'postgres://app:hunter2@db.lan/app?target_session_attrs=hunter2';
     let thrown: unknown;
     try {
-      maintenanceTarget(unparsable);
+      appDatabase(unreadable);
     } catch (error) {
       thrown = error;
     }
@@ -107,14 +99,30 @@ describe('maintenanceTarget', () => {
   });
 });
 
+describe('openAdmin', () => {
+  it('connects to the maintenance database on the same hosts, without rewriting the URL', async () => {
+    const client = openAdmin(false)('postgres://u:secret@h1:5432,h2:5433/app', 'postgres') as unknown as postgres.Sql;
+    try {
+      expect(client.options).toMatchObject({ database: 'postgres', host: ['h1', 'h2'], port: [5432, 5433] });
+    } finally {
+      await client.end();
+    }
+  });
+});
+
 describe('createDatabase', () => {
   it('creates the database through the maintenance one, and closes the connection', async () => {
     const { client, open } = admin();
     await expect(createDatabase('postgres://u@h/My"DB', open, anyServer)).resolves.toBe(true);
-    expect(client.unsafe).toHaveBeenCalledWith(
-      DRIVER_DECODES ? 'create database "My""DB"' : 'create database "My%22DB"',
-    );
+    expect(open).toHaveBeenCalledWith('postgres://u@h/My"DB', 'postgres');
+    expect(client.unsafe).toHaveBeenCalledWith(IS_DRIVER_3 ? 'create database "My%22DB"' : 'create database "My""DB"');
     expect(client.end).toHaveBeenCalled();
+  });
+
+  it('creates it on a server named in a way a URL cannot read', async () => {
+    const { client, open } = admin();
+    await expect(createDatabase('postgres://u:secret@h1:5432,h2:5433/app', open, anyServer)).resolves.toBe(true);
+    expect(client.unsafe).toHaveBeenCalledWith('create database "app"');
   });
 
   it('counts another instance creating it first as done', async () => {
@@ -202,6 +210,46 @@ describe('prepareDatabase', () => {
     await expect(attempt).rejects.toThrow(DatabaseBootError);
     await expect(attempt).rejects.toThrow(/db\.lan:5438 \(ECONNREFUSED\)/);
     await expect(attempt).rejects.not.toThrow(/secret/);
+  });
+
+  it('names every host it tried, and keeps the cause', async () => {
+    const refusal = coded('ECONNREFUSED');
+    const db = server(180_000, { failures: Array.from({ length: 1000 }, () => refusal) });
+    const url = 'postgres://u:secret@h1:5432,h2:5433/app';
+    const attempt = prepareDatabase(db, { url, isProduction: false, ...FAST, log: recordingLogger() });
+    await expect(attempt).rejects.toThrow('Cannot reach Postgres at h1:5432, h2:5433 (ECONNREFUSED)');
+    await expect(attempt).rejects.toMatchObject({ cause: refusal });
+    await expect(attempt).rejects.not.toThrow(/secret/);
+  });
+
+  // 3.4 reads neither a host in the query nor a bracketed IPv6 host.
+  it.skipIf(IS_DRIVER_3).each([
+    ['an IPv6 host', 'postgres://u:secret@[fd00::1]:5438/app', '[fd00::1]:5438'],
+    ['a unix socket', 'postgres:///app?host=/var/run/postgresql', '/var/run/postgresql/.s.PGSQL.5432'],
+    ["the query's host", 'postgres://u:secret@localhost/app?host=other', 'other:5432'],
+  ])('names where the driver connected for %s', async (_name, url, where) => {
+    const db = server(180_000, { failures: Array.from({ length: 1000 }, () => coded('ECONNREFUSED')) });
+    const attempt = prepareDatabase(db, { url, isProduction: false, ...FAST, log: recordingLogger() });
+    await expect(attempt).rejects.toThrow(`Cannot reach Postgres at ${where} (ECONNREFUSED)`);
+  });
+
+  it('says it cannot reach the server, not that the URL is wrong, when the driver cannot read it', async () => {
+    const refusal = coded('ECONNREFUSED');
+    const db = server(180_000, { failures: Array.from({ length: 1000 }, () => refusal) });
+    const url = 'postgres://u:secret@db.lan/app?target_session_attrs=secret';
+    const attempt = prepareDatabase(db, { url, isProduction: false, ...FAST, log: recordingLogger() });
+    await expect(attempt).rejects.toThrow(/^Cannot reach Postgres \(ECONNREFUSED\)/);
+    await expect(attempt).rejects.toMatchObject({ cause: refusal });
+    await expect(attempt).rejects.not.toThrow(/secret/);
+  });
+
+  it('never names a host that is part of the password', async () => {
+    // 4 ends the hosts at the first slash, so an unencoded one in the password leaves `u:hun` as the host.
+    const db = server(180_000, { failures: Array.from({ length: 1000 }, () => coded('ECONNREFUSED')) });
+    const url = 'postgres://u:hun/ter2@db.lan/app';
+    const attempt = prepareDatabase(db, { url, isProduction: false, ...FAST, log: recordingLogger() });
+    await expect(attempt).rejects.toThrow(DatabaseBootError);
+    await expect(attempt).rejects.not.toThrow(/hun/);
   });
 
   it('leaves the defaults alone for settings passed as undefined', async () => {

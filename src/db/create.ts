@@ -3,7 +3,8 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 import postgres from 'postgres';
 import { SqlState } from '../consts.ts';
 import { connectionOptions } from './connection.ts';
-import { DatabaseBootError, errorCode, parseDatabaseUrl } from './errors.ts';
+import { readConnectionString } from './driver.ts';
+import { DatabaseBootError, errorCode } from './errors.ts';
 import type { Queryable } from './wait.ts';
 
 /** The database every server has, to connect to while the app's is missing. */
@@ -17,16 +18,14 @@ export interface AdminClient {
   end: () => Promise<void>;
 }
 
-/** Opens a connection to the maintenance database. */
-export type OpenAdmin = (url: string) => AdminClient;
-
-/** A connection string's database, and where to create it from. */
-export interface MaintenanceTarget {
-  /** The database the connection string names. */
-  database: string;
-  /** The same server and credentials, on the maintenance database. */
-  maintenanceUrl: string;
-}
+/**
+ * Opens a connection to the maintenance database.
+ *
+ * @param url - The app's connection string: its hosts, credentials and options.
+ * @param database - The database to connect to in place of the one the string names.
+ * @returns A client the caller must end.
+ */
+export type OpenAdmin = (url: string, database: string) => AdminClient;
 
 /**
  * Opens one connection, with TLS decided as the app's own pool decides it.
@@ -35,29 +34,28 @@ export interface MaintenanceTarget {
  * @returns A function that opens a client the caller must end.
  */
 export function openAdmin(isProduction: boolean): OpenAdmin {
-  return (url) => postgres(url, { max: 1, ...connectionOptions(url, isProduction) });
+  // The `database` option beats the string's path in postgres-js, so the string is never rewritten: a rewrite through
+  // `URL` refuses a host list or a socket the driver reads.
+  return (url, database) => postgres(url, { max: 1, ...connectionOptions(url, isProduction), database });
 }
 
 /**
- * Splits a connection string into its database and the server's maintenance database.
+ * The database a connection string names, as the installed driver reads it.
  *
  * @param url - The connection string.
- * @returns Both.
- * @throws {@link DatabaseBootError} If it is not a URL, or names no database.
+ * @returns The name the driver connects to: postgres-js 4 percent-decodes the path and 3.4 does not.
+ * @throws {@link DatabaseBootError} If the driver cannot read it, or it names no database.
  */
-export function maintenanceTarget(url: string): MaintenanceTarget {
-  const parsed = parseDatabaseUrl(url);
+export function appDatabase(url: string): string {
+  const { options, path } = readConnectionString(url);
   // Without one postgres-js falls back to the environment, which is not read here.
-  if (parsed.pathname.slice(1) === '') {
+  if (path === '') {
     throw new DatabaseBootError(
       'DATABASE_URL names no database, so there is nothing to create. Add its name as the path: postgres://user:password@host:5432/<database>.',
     );
   }
-  // The name the installed driver connects to: postgres-js 4 percent-decodes the path and 3.4 does not. Building a
-  // client parses the options and opens nothing. The path is not empty, so the driver's name is never null.
-  const database = postgres(url, { max: 1 }).options.database ?? parsed.pathname.slice(1);
-  parsed.pathname = `/${MAINTENANCE_DATABASE}`;
-  return { database, maintenanceUrl: parsed.toString() };
+  // The path is not empty, so the driver's name is never null.
+  return options.database ?? path;
 }
 
 /**
@@ -99,8 +97,8 @@ export async function createDatabase(
   open: OpenAdmin,
   check: (server: Queryable) => Promise<void>,
 ): Promise<boolean> {
-  const { database, maintenanceUrl } = maintenanceTarget(url);
-  const client = open(maintenanceUrl);
+  const database = appDatabase(url);
+  const client = open(url, MAINTENANCE_DATABASE);
   try {
     await check(queryable(client));
     await client.unsafe(`create database ${quoteIdentifier(database)}`);

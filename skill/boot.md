@@ -38,7 +38,7 @@ export type DB = typeof db;
 export const closeDatabase = (): Promise<void> => db.$client.end({ timeout: POOL_DEFAULTS.closeTimeoutSeconds });
 ```
 
-- **`connectionOptions` drops migration notices, and forces TLS in production to a host that is not private.** `requiresSsl` is false for localhost, a dotless name (a compose service), a private address or suffix (`.lan`, `.local`, `.internal`, `.home.arpa`), and a URL whose query sets its own `sslmode` or `ssl`. Self-hosters on a NAS must not need certificates.
+- **`connectionOptions` drops migration notices, and forces TLS in production to a host that is not private.** `requiresSsl` reads every host postgres-js will try (a list, the query's `host`, a unix socket), and is false only when each is localhost, a dotless name (a compose service), a private address or suffix (`.lan`, `.local`, `.internal`, `.home.arpa`) or a socket, or when the URL's query sets a non-empty `sslmode` or `ssl`. TLS the driver already demands (`?sslrootcert=system`, `PGSSLMODE=verify-full`) is never replaced by `require`, which would skip the certificate check. A string the driver can't read gets TLS forced. Self-hosters on a NAS must not need certificates.
 - postgres-js doesn't connect until the first query, which is why codegen and Docker builds work with a placeholder `DATABASE_URL`.
 - `POOL_DEFAULTS` (`closeTimeoutSeconds: 5`) is the server's own group (defaults.md). Reaching Postgres is the kit's `DATABASE_DEFAULTS`.
 - Tests don't call `closeDatabase`: each file closes its own PGlite (the `cubicecho-backend` skill's testing.md).
