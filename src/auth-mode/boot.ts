@@ -75,7 +75,8 @@ export function checkAuthMode({
   } else {
     log.warn(MODE_LINES[mode], fields);
   }
-  const isPlainHttp = serverUrl.startsWith('http://') && host !== null && isLoopbackHost(host) === false;
+  // The scheme as a URL reads it, whatever its case: `HTTP://` is plain http too.
+  const isPlainHttp = host !== null && new URL(serverUrl).protocol === 'http:' && isLoopbackHost(host) === false;
   if (mode === AuthMode.Secure && isPlainHttp) {
     log.warn(
       `[auth] ${serverUrl} is plain http, so keys and sessions cross the network in the clear. Serve it over https, or set ${variable} to trusted on a private network.`,

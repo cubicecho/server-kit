@@ -209,6 +209,12 @@ describe('checkAuthMode', () => {
       fields: { authMode: 'trusted' },
     });
   });
+
+  it('reads the scheme as a URL does, whatever its case', () => {
+    const log = recordingLogger();
+    checkAuthMode({ mode: AuthMode.Secure, variable: VARIABLE, serverUrl: 'HTTP://notes.example', log });
+    expect(log.lines.map((line) => line.level)).toEqual(['info', 'warn']);
+  });
 });
 
 describe('hasCredential', () => {
