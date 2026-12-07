@@ -130,6 +130,48 @@ describe('checkAuthMode', () => {
     expect(boot).toThrow(/NOTES_AUTH_MODE is off.*every interface.*Listen on loopback or a private address/);
   });
 
+  it('refuses off with a public server URL, as behind a reverse proxy on a private bridge', () => {
+    const boot = () =>
+      checkAuthMode({
+        mode: AuthMode.Off,
+        variable: VARIABLE,
+        serverUrl: 'https://notes.example.com',
+        log: recordingLogger(),
+        interfaces: interfacesOf('127.0.0.1', '172.18.0.4'),
+      });
+    expect(boot).toThrow(AuthModeError);
+    expect(boot).toThrow(/NOTES_AUTH_MODE is off, but https:\/\/notes\.example\.com is a public URL/);
+  });
+
+  it('names every private range it accepts when it refuses a bind', () => {
+    const boot = () =>
+      checkAuthMode({
+        mode: AuthMode.Off,
+        variable: VARIABLE,
+        serverUrl: 'http://nas:4000',
+        log: recordingLogger(),
+        interfaces: PUBLIC,
+      });
+    expect(boot).toThrow(/169\.254\/16.*fe80::\/10/);
+  });
+
+  it('starts off with a private server URL on a private bridge', () => {
+    for (const serverUrl of [
+      'http://nas:4000',
+      'http://nas.lan',
+      'http://192.168.1.10:4000',
+      'http://[fd00::1]:4000',
+    ]) {
+      checkAuthMode({
+        mode: AuthMode.Off,
+        variable: VARIABLE,
+        serverUrl,
+        log: recordingLogger(),
+        interfaces: interfacesOf('127.0.0.1', '172.18.0.4'),
+      });
+    }
+  });
+
   it('starts off on loopback, with a warning', () => {
     const log = recordingLogger();
     checkAuthMode({

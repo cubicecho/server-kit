@@ -42,7 +42,7 @@ checkAuthMode({ mode: authMode, variable: AUTH_MODE_VARIABLE, listenHost: HOST, 
 
 - **The variable is `<APP>_AUTH_MODE`**, the app's name upper-cased (`ENGRAFO_AUTH_MODE`). One compose file or shared `.env` can then set each app apart, and a bare `AUTH_MODE` opens nothing: `warnStrayAuthVariables` says so at boot.
 - **Unset or empty is `secure`. A typo is a boot error** (`AuthModeError`, a `DatabaseBootError`) that names the allowed values. Never fall back.
-- **`checkAuthMode` logs the mode on every boot** through the server's `Logger`, as a `warn` in `trusted` and `off`, and refuses `off` unless the listen address is loopback or private. A wildcard bind passes only when every interface is private, as in a container on a bridge network; on a host with a public address, pass `HOST=192.168.1.10` or `127.0.0.1`.
+- **`checkAuthMode` logs the mode on every boot** through the server's `Logger`, as a `warn` in `trusted` and `off`, and refuses `off` unless the listen address is loopback or private. A wildcard bind passes only when every interface is private, as in a container on a bridge network; on a host with a public address, pass `HOST=192.168.1.10` or `127.0.0.1`. It also refuses `off` when `SERVER_URL` is a public name (`https://notes.example.com`): behind Traefik or any reverse proxy every caller arrives from the proxy's private address, so the bind check passes and the internet would be the owner. A server the internet reaches runs `secure`.
 - With zod parsing the whole environment, use `authModeSchema` in it, then check `offered` yourself, or call `parseAuthMode` on the raw value.
 
 ## Guards
