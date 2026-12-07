@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type IncomingHttpHeaders, type RequestListener, request, type Server } from 'node:http';
+import { Agent, createServer, type IncomingHttpHeaders, type RequestListener, request, type Server } from 'node:http';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import express from 'express';
@@ -234,6 +234,63 @@ describe('drain', () => {
     expect((await pending).body).toBe('event: open\n\nevent: bye\n\n');
   });
 
+  it('ends as soon as a keep-alive request has finished, not at its deadline', async () => {
+    const { server, port } = await listen((_request, response) => {
+      setTimeout(() => response.end('done'), 100);
+    });
+    const agent = new Agent({ keepAlive: true });
+    const pending = new Promise<string>((settle, fail) => {
+      request({ host: '127.0.0.1', port, agent }, (response) => {
+        let body = '';
+        response.on('data', (chunk: Buffer) => {
+          body += chunk;
+        });
+        response.on('end', () => settle(body));
+      })
+        .on('error', fail)
+        .end();
+    });
+    await new Promise<void>((done) => server.once('request', () => done()));
+    const startedAt = Date.now();
+    await drain(server, 2);
+    expect(Date.now() - startedAt).toBeLessThan(1000);
+    expect(await pending).toBe('done');
+    agent.destroy();
+  });
+
+  it('makes a request that arrives on a kept-alive connection while it runs the last one', async () => {
+    const { server, port } = await listen((_request, response) => {
+      response.end('done');
+    });
+    const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+    const get = () =>
+      new Promise<string | undefined>((settle, fail) => {
+        request({ host: '127.0.0.1', port, agent }, (response) => {
+          response.resume();
+          response.on('end', () => settle(response.headers.connection));
+        })
+          .on('error', fail)
+          .end();
+      });
+    await get();
+    const idle = server.closeIdleConnections.bind(server);
+    vi.spyOn(server, 'closeIdleConnections').mockImplementation(() => {});
+    const drained = drain(server, 2);
+    expect(await get()).toBe('close');
+    idle();
+    await drained;
+    agent.destroy();
+  });
+
+  it('still cuts the connections, and says why, when cutOff never settles', async () => {
+    const { server, port } = await listen(() => {});
+    const pending = call(port, '/').catch(() => 'cut');
+    await new Promise<void>((done) => server.once('request', () => done()));
+    await expect(drain(server, 0.05, () => new Promise(() => {}), 0.05)).rejects.toThrow('cutOff did not finish');
+    expect(await pending).toBe('cut');
+    expect(server.listening).toBe(false);
+  });
+
   it('closes the server even when cutOff fails, then says why', async () => {
     const { server, port } = await listen(() => {});
     const pending = call(port, '/').catch(() => 'cut');
@@ -295,7 +352,7 @@ describe('stopOnSignals, in a real process', () => {
           console.log('ready');
         }
       });
-      stopOnSignals(server, { before: ${before}, cutOff: ${cutOff}, after: ${after}, log: ${log} }, { drainSeconds: 0.2, shutdownDeadlineSeconds: 1 });
+      stopOnSignals(server, { before: ${before}, cutOff: ${cutOff}, after: ${after}, log: ${log} }, { drainSeconds: 0.2, cutOffSeconds: 0.2, shutdownDeadlineSeconds: 1 });
     `;
     const child = spawn(process.execPath, ['--input-type=module', '--experimental-strip-types', '-e', source]);
     let output = '';
@@ -350,6 +407,27 @@ describe('stopOnSignals, in a real process', () => {
     expect(code).toBe(1);
     expect(output.replace(/\s+/g, ' ')).toContain(
       'cutOff error [server] shutdown failed {"step":"drain","error":"no"} after',
+    );
+  });
+
+  it('stops accepting and still closes when before never settles, then exits 1', async () => {
+    const { code, output } = await run("() => console.log('after')", ['SIGTERM'], {
+      before: "() => new Promise(() => setTimeout(() => console.log('listening', server.listening), 50))",
+    });
+    expect(code).toBe(1);
+    expect(output.replace(/\s+/g, ' ')).toContain(
+      'listening false error [server] shutdown failed {"step":"before","error":"before did not finish in 0.2 s"} after',
+    );
+  });
+
+  it('still closes when cutOff never settles, then exits 1', async () => {
+    const { code, output } = await run("() => console.log('after')", ['SIGTERM'], {
+      cutOff: '() => new Promise(() => {})',
+      isHeld: true,
+    });
+    expect(code).toBe(1);
+    expect(output.replace(/\s+/g, ' ')).toContain(
+      'error [server] shutdown failed {"step":"drain","error":"cutOff did not finish in 0.2 s"} after',
     );
   });
 
