@@ -78,6 +78,7 @@ export const pairing = createPairingWindow({
 - `createPairingWindow({ authMode, startedAt, isPaired, hasAccounts }, overrides?, now?)` lets someone on the LAN pair an OIDC provider without the admin, in `trusted` only, for `PAIRING_DEFAULTS.openMinutes` (10) after `startedAt`, while `isPaired()` and `hasAccounts()` both say false. In `secure` and `off`, `endsAt` is null and it admits nobody.
 - `as(ip, run)` runs `run` as a caller from `ip` (`req.ip`, which honors `trust proxy`); `isAdmitted()` answers for that caller inside it, however deep, as `SetupGate.isAdmitted()` does. better-auth asks `canPair` with a user and nothing else, which is why the address travels this way.
 - `isAdmitted()` is false for a public address or none, outside `as`, after `endsAt`, and once `isPaired()` or `hasAccounts()` has said true: the window shuts at the first pairing or the first account and stays shut when the provider is unpaired, so changing a paired provider, or pairing one where accounts exist, always needs the admin. Accounts are linked to a provider by email address, so a stranger's provider paired over an account would sign in as it. It asks `isPaired`, then `hasAccounts`, only for a caller it would otherwise admit.
+- It admits one caller at a time: a caller it admits holds the window until their `as` settles, and anyone else asking meanwhile is refused, so two callers at once can't pair two providers. Wrap only the call that pairs (and the one that lists, for `canPair`) in `as`, so the window is held no longer than that call.
 
 ## Elsewhere in the kit
 

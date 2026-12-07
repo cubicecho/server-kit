@@ -95,6 +95,39 @@ describe('createPairingWindow', () => {
     expect(await admits(LAN)).toBe(false);
   });
 
+  it('admits one caller at a time, so two at once cannot both pair', async () => {
+    const { window, state } = windowFor(AuthMode.Trusted);
+    let finishPairing = () => {};
+    const paired = new Promise<void>((resolve) => {
+      finishPairing = resolve;
+    });
+    const pair = (ip: string) =>
+      window.as(ip, async () => {
+        const isAdmitted = await window.isAdmitted();
+        if (isAdmitted) {
+          await paired;
+          state.paired = true;
+        }
+        return isAdmitted;
+      });
+    const both = Promise.all([pair(LAN), pair('192.168.1.21')]);
+    finishPairing();
+    expect(await both).toEqual([true, false]);
+    expect(await window.as(LAN, () => window.isAdmitted())).toBe(false);
+  });
+
+  it('lets the next caller in when the one admitted finishes without pairing', async () => {
+    const { window, admits } = windowFor(AuthMode.Trusted);
+    await expect(
+      window.as(LAN, async () => {
+        expect(await window.isAdmitted()).toBe(true);
+        expect(await window.isAdmitted()).toBe(true);
+        throw new Error('The provider refused');
+      }),
+    ).rejects.toThrow('The provider refused');
+    expect(await admits('192.168.1.21')).toBe(true);
+  });
+
   it('takes a longer or shorter window', async () => {
     const window = createPairingWindow(
       {

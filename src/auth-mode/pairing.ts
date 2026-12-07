@@ -5,6 +5,12 @@ import { isPrivateAddress } from './address.ts';
 import { PAIRING_DEFAULTS, type PairingSettings } from './defaults.ts';
 import { AuthMode } from './mode.ts';
 
+/** One run of `as`: who is asking. */
+interface Caller {
+  /** The client's address, or undefined when it has none. */
+  ip: string | undefined;
+}
+
 /** What `createPairingWindow` decides with. */
 export interface PairingWindowOptions {
   /** The server's mode. Only `trusted` opens the window. */
@@ -28,7 +34,8 @@ export interface PairingWindow {
   /** When the window shuts, or null when the mode never opens it. */
   readonly endsAt: Date | null;
   /**
-   * Runs something as a caller from this address. `isAdmitted` answers for them inside it, however deep.
+   * Runs something as a caller from this address. `isAdmitted` answers for them inside it, however deep. A caller it
+   * admits holds the window until `run` settles, and nobody else is admitted meanwhile.
    *
    * @param ip - The client's address, as the context factory got it (`req.ip`, which honors `trust proxy`).
    * @param run - What to run.
@@ -52,7 +59,8 @@ export interface PairingWindow {
  * @remarks
  * Changing a provider that is paired always needs the admin: the window shuts at the first pairing and does not open
  * again when the provider is unpaired. It shuts as well at the first account, since accounts are linked to a provider
- * by email address. A caller with no address, or one from a public address, is never admitted.
+ * by email address. It admits one caller at a time, so two on the LAN at once can't pair two providers. A caller with
+ * no address, or one from a public address, is never admitted.
  */
 export function createPairingWindow(
   { authMode, startedAt, isPaired, hasAccounts }: PairingWindowOptions,
@@ -61,18 +69,44 @@ export function createPairingWindow(
 ): PairingWindow {
   const { openMinutes } = withDefaults(PAIRING_DEFAULTS, overrides);
   const endsAt = authMode === AuthMode.Trusted ? new Date(startedAt.getTime() + openMinutes * MS_PER_MINUTE) : null;
-  const caller = new AsyncLocalStorage<{ ip: string | undefined }>();
+  const caller = new AsyncLocalStorage<Caller>();
   let isShut = false;
+  // The caller admitted last, until their `as` settles. Taken before the checks are awaited, so a second caller
+  // arriving while the first is still pairing is refused rather than admitted on the same answer.
+  let holder: Caller | null = null;
 
   const isAdmitted = async (): Promise<boolean> => {
-    const ip = caller.getStore()?.ip;
+    const current = caller.getStore();
+    const ip = current?.ip;
     const isWithin = endsAt !== null && now() < endsAt.getTime() && isShut === false;
-    if (isWithin === false || ip === undefined || isPrivateAddress(ip) === false) {
+    if (current === undefined || isWithin === false || ip === undefined || isPrivateAddress(ip) === false) {
       return false;
     }
+    const isHeldByAnother = holder !== null && holder !== current;
+    if (isHeldByAnother) {
+      return false;
+    }
+    holder = current;
     isShut = (await isPaired()) || (await hasAccounts());
     return isShut === false;
   };
 
-  return { endsAt, as: (ip, run) => caller.run({ ip }, run), isAdmitted };
+  const as = <Result>(ip: string | undefined, run: () => Result): Result => {
+    const current: Caller = { ip };
+    const release = (): void => {
+      if (holder === current) {
+        holder = null;
+      }
+    };
+    try {
+      const result = caller.run(current, run);
+      Promise.resolve(result).then(release, release);
+      return result;
+    } catch (error) {
+      release();
+      throw error;
+    }
+  };
+
+  return { endsAt, as, isAdmitted };
 }
