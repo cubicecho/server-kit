@@ -1,3 +1,10 @@
+# [0.29.0](https://github.com/cubicecho/server-kit/compare/v0.28.3...v0.29.0) (2026-12-07)
+
+
+### Features
+
+* **mcp:** require a key for every MCP request, as createMcpGate ([96aae7a](https://github.com/cubicecho/server-kit/commit/96aae7af71fdc42e8fbd6c64a0c4b8c58d9e22dc))
+
 ## [0.28.3](https://github.com/cubicecho/server-kit/compare/v0.28.2...v0.28.3) (2026-12-07)
 
 
