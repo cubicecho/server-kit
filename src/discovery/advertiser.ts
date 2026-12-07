@@ -15,10 +15,43 @@ export interface Announcement {
   path?: string;
   /** Whether the host speaks HTTPS itself. */
   tls?: boolean;
-  /** Names of headers a client must send, never their values: the announcement is public. Only `_mcp._tcp` has them. */
+  /**
+   * Names of headers a client must send, never their values: the announcement is public. Only `_mcp._tcp` and
+   * `_llm._tcp` have them.
+   */
   requiredHeaders?: string[];
+  /** Whether a provider's model ids are models or agents. Only `_llm._tcp` has it. */
+  kind?: ProviderKind;
+  /** The API styles a provider speaks, such as `openai-chat`. Only `_llm._tcp` has them. */
+  apis?: string[];
   /** Told when the responder fails after the announcement started. */
   onError?: (error: Error) => void;
+}
+
+/** What an OpenAI-compatible endpoint's model ids are: models, or agents each run whole on the server. */
+export type ProviderKind = 'models' | 'agents';
+
+/** An OpenAI-compatible endpoint, such as `/v1`, announced as `_llm._tcp`. */
+export interface ProviderDoor {
+  /**
+   * The API's base path, under which `GET <path>/models` lists what it offers.
+   *
+   * @defaultValue `/v1`, provider-discovery's
+   */
+  path?: string;
+  /** Whether its model ids are models or agents. */
+  kind: ProviderKind;
+  /**
+   * Names of the headers it needs before it serves a call, such as `['Authorization']`. Never their values. Dropped in
+   * the `off` auth mode.
+   */
+  requiredHeaders?: string[];
+  /**
+   * The API styles it speaks.
+   *
+   * @defaultValue `['openai-chat']`, provider-discovery's
+   */
+  apis?: string[];
 }
 
 /** Starts one announcement. */
@@ -44,8 +77,13 @@ export interface LanAdvertisement {
    */
   mcpRequiredHeaders?: string[];
   /**
-   * The server's auth mode. In `off` the `_mcp._tcp` record lists no required headers, whatever `mcpRequiredHeaders`
-   * says. Neither TXT layout has a key for the mode itself.
+   * An OpenAI-compatible endpoint to announce as `_llm._tcp`. Leave it out, and it is not announced and
+   * provider-discovery never loaded.
+   */
+  provider?: ProviderDoor;
+  /**
+   * The server's auth mode. In `off` the `_mcp._tcp` and `_llm._tcp` records list no required headers, whatever
+   * `mcpRequiredHeaders` and `provider.requiredHeaders` say. No TXT layout has a key for the mode itself.
    *
    * @defaultValue `secure`
    */
@@ -65,13 +103,13 @@ export interface LanAdvertiserDeps {
   options: () => LanAdvertisement;
   /**
    * Told when an announcement starts or stops (`info`), and why one could not start or failed later (`warn`, with the
-   * error in `error`). Each line carries `service`, `GraphQL` or `MCP`.
+   * error in `error`). Each line carries `service`: `GraphQL`, `MCP` or `Provider`.
    *
    * @defaultValue `consoleLogger`
    */
   log?: Logger;
   /** Replaces how each service type is announced. For tests. */
-  announce?: { graphql?: Announce; mcp?: Announce };
+  announce?: { graphql?: Announce; mcp?: Announce; provider?: Announce };
 }
 
 /** What an app installs to announce its MCP door. */
@@ -94,9 +132,35 @@ const announceMcp: Announce = async (announcement) => {
   return mdns.advertise(announcement);
 };
 
+/** What an app installs to announce an OpenAI-compatible endpoint. */
+const PROVIDER_DISCOVERY = '@cubicecho/provider-discovery';
+
 /**
- * Builds one service type's advertiser. Both use graphql-mdns-discovery's, which takes any start function, so an MCP
- * door is kept in step the same way without loading mcp-discovery until it starts.
+ * Announces an OpenAI-compatible endpoint through provider-discovery, loaded on first use so a server without one never
+ * needs it.
+ *
+ * @param announcement - What to announce.
+ * @returns The announcement.
+ * @throws When provider-discovery is not installed, saying how to install it.
+ */
+const announceProvider: Announce = async (announcement) => {
+  let mdns: typeof import('@cubicecho/provider-discovery/mdns');
+  try {
+    mdns = await import('@cubicecho/provider-discovery/mdns');
+  } catch (cause) {
+    throw new Error(
+      `Announcing an OpenAI-compatible endpoint needs ${PROVIDER_DISCOVERY}: npm install ${PROVIDER_DISCOVERY}`,
+      {
+        cause,
+      },
+    );
+  }
+  return mdns.advertise(announcement);
+};
+
+/**
+ * Builds one service type's advertiser. Each uses graphql-mdns-discovery's, which takes any start function, so an MCP
+ * door or a provider is kept in step the same way without loading its library until it starts.
  *
  * @param deps - The server's switch and log.
  * @param isClosed - Whether the server's advertiser has been closed, after which nothing is announced.
@@ -147,16 +211,16 @@ function typeAdvertiser(
 }
 
 /**
- * Keeps a server's `_graphql._tcp` announcement, and its `_mcp._tcp` one when it has an MCP door, in step with the
- * server's own switch.
+ * Keeps a server's `_graphql._tcp` announcement, its `_mcp._tcp` one when it has an MCP door and its `_llm._tcp` one
+ * when it has an OpenAI-compatible endpoint, in step with the server's own switch.
  *
  * @param deps - The switch, what to announce, and the log.
  * @returns `sync()`, called after `listen` and whenever the switch changes, and `close()`, called in `stopOnSignals`'s
  * `before`.
  *
  * @remarks
- * Both announcements go out under one instance name and port, through the one mDNS responder the discovery packages
- * share. One that fails is logged and the server carries on; the next `sync` tries again. Once closed it announces
+ * Every announcement goes out under one instance name and port, through the one mDNS responder the discovery
+ * packages share. One that fails is logged and the server carries on; the next `sync` tries again. Once closed it announces
  * nothing again: a `sync` after `close` stops what is left and starts nothing.
  */
 export function createLanAdvertiser(deps: LanAdvertiserDeps): Advertiser {
@@ -181,13 +245,24 @@ export function createLanAdvertiser(deps: LanAdvertiserDeps): Advertiser {
     },
     start: deps.announce?.mcp ?? announceMcp,
   });
+  const provider = typeAdvertiser(deps, isClosed, {
+    label: 'Provider',
+    isServed: () => deps.options().provider !== undefined,
+    options: () => {
+      const { name, port, provider: door, authMode, tls } = deps.options();
+      const requiredHeaders = authMode === AuthMode.Off ? undefined : door?.requiredHeaders;
+      return { name, port, path: door?.path, tls, requiredHeaders, kind: door?.kind, apis: door?.apis };
+    },
+    start: deps.announce?.provider ?? announceProvider,
+  });
+  const types = [graphql, mcp, provider];
   return {
     sync: async () => {
-      await Promise.all([graphql.sync(), mcp.sync()]);
+      await Promise.all(types.map((type) => type.sync()));
     },
     close: async () => {
       hasClosed = true;
-      await Promise.all([graphql.close(), mcp.close()]);
+      await Promise.all(types.map((type) => type.close()));
     },
   };
 }

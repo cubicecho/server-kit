@@ -1,6 +1,6 @@
 # Discovery on the LAN
 
-How a server says what it serves and announces itself on the network: its GraphQL API in `/.well-known/graphql-services.json` and as `_graphql._tcp`, and its MCP door as `_mcp._tcp`, which a client then asks what it is with `server/discover` (MCP 2026-07-28). A server that looks for others on the network (symphony's upstreams, ai-router's MCP servers) does that itself; the end of this file says how.
+How a server says what it serves and announces itself on the network: its GraphQL API in `/.well-known/graphql-services.json` and as `_graphql._tcp`, its MCP door as `_mcp._tcp`, which a client then asks what it is with `server/discover` (MCP 2026-07-28), and an OpenAI-compatible `/v1`, when it has one, as `_llm._tcp`. A server that looks for others on the network (symphony's upstreams, ai-router's MCP servers) does that itself; the end of this file says how.
 
 **Contents:** [What the kit does and the libraries do](#what-the-kit-does-and-the-libraries-do) · [discovery/endpoints.ts](#discoveryendpointsts) ·
 [Serving the services document](#serving-the-services-document) · [server/discover](#serverdiscover) · [Announcing](#announcing) · [The switches](#the-switches) ·
@@ -8,23 +8,24 @@ How a server says what it serves and announces itself on the network: its GraphQ
 
 ## What the kit does and the libraries do
 
-Three libraries do the work, and the kit only names things the way every cubicecho server names them:
+Four libraries do the work, and the kit only names things the way every cubicecho server names them:
 
 | Package | Does |
 |---|---|
-| `@cubicecho/discovery-core` (^1.5) | Serving and fetching the GraphQL document, the one mDNS responder a process shares, and `fitInstanceName`, which the kit's instance name goes through. Never imported by a server |
+| `@cubicecho/discovery-core` (^1.8) | Serving and fetching the GraphQL document, the one mDNS responder a process shares, and `fitInstanceName`, which the kit's instance name goes through. Never imported by a server |
 | `@cubicecho/graphql-mdns-discovery` | The GraphQL services document and `_graphql._tcp` |
 | `@cubicecho/mcp-discovery` (^0.10) | `_mcp._tcp`, one per endpoint (TXT v2: path, TLS, required header names), and `discoverServer`. No documents |
+| `@cubicecho/provider-discovery` (^0.1) | `_llm._tcp` for an OpenAI-compatible endpoint (TXT: path, TLS, API styles, models or agents, required header names); a client reads `GET <path>/models` for what it offers |
 
 | Kit export | Entry | Builds |
 |---|---|---|
 | `discoveryNames({ app, title })` | `/discovery` | Every name the server advertises under: `AI Router on nas` (one DNS label, through `fitInstanceName`), `io.github.cubicecho.ai-router.nas/<endpoint>`, the GitHub link |
 | `graphqlEndpoint(names, …)` | `/discovery` | The server's entry in its GraphQL services document |
-| `createLanAdvertiser(…)` | `/discovery` | One `sync()` and one `close()` for both announcements |
+| `createLanAdvertiser(…)` | `/discovery` | One `sync()` and one `close()` for every announcement |
 
-**Install** `@cubicecho/graphql-mdns-discovery` and `@cubicecho/discovery-core` (^1.5) for `/discovery`, `@cubicecho/mcp-discovery` too when the server announces an MCP door, and `bonjour-service` when it announces or looks. A server without an MCP door never loads mcp-discovery: the advertiser imports it only when given an `mcpPath`. `bonjour-service` is loaded on the first announcement.
+**Install** `@cubicecho/graphql-mdns-discovery` and `@cubicecho/discovery-core` (^1.8) for `/discovery`, `@cubicecho/mcp-discovery` too when the server announces an MCP door, `@cubicecho/provider-discovery` when it announces a `/v1`, and `bonjour-service` when it announces or looks. A server without an MCP door never loads mcp-discovery: the advertiser imports it only when given an `mcpPath`, and provider-discovery only when given a `provider`. `bonjour-service` is loaded on the first announcement.
 
-**One copy of discovery-core.** Both libraries depend on it. Its errors are `instanceof`-checked across the two, and its responder is one per copy: two copies are two responders, and stopping one sends a goodbye that takes the other's address records with it. `npm ls @cubicecho/discovery-core` shows one version, deduped.
+**One copy of discovery-core.** Every discovery library depends on it. Its errors are `instanceof`-checked across them, and its responder is one per copy: two copies are two responders, and stopping one sends a goodbye that takes the other's address records with it. `npm ls @cubicecho/discovery-core` shows one version, deduped.
 
 ## discovery/endpoints.ts
 
@@ -98,8 +99,9 @@ stopOnSignals(server, {
 });
 ```
 
-- **`_graphql._tcp` always, `_mcp._tcp` with an `mcpPath`,** under one instance name and port. `graphqlPath` is `/graphql` unless given.
+- **`_graphql._tcp` always, `_mcp._tcp` with an `mcpPath`, `_llm._tcp` with a `provider`,** under one instance name and port. `graphqlPath` is `/graphql` unless given.
 - **`mcpRequiredHeaders` names the headers a call needs**, such as `['Authorization']`, in `_mcp._tcp`'s TXT record. Names only, never values. Leave it out for a door anyone may call. An invalid header name makes the MCP announcement fail, and that is only logged: check the log after the first `sync()`.
+- **`provider` is an OpenAI-compatible endpoint**, for a server that serves one (llm-router's models, agent-router's agents): `{ path: '/v1', kind: 'models' }` or `kind: 'agents'`, with `requiredHeaders` as for MCP and `apis` left out for `openai-chat`. mDNS says only where it is and what kind; a client asks `GET /v1/models` for the list, so the list never goes in the record.
 - **One that fails is logged and the server carries on.** The name taken, multicast blocked: discovery is never a reason not to serve. The next `sync()` tries again.
 - **`options` is read when an announcement starts**, so a changed port takes effect on the next one.
 - **`close()` is for good.** A `sync()` after it (a settings save racing the shutdown) announces nothing, so the process never exits leaving a record other servers would still list.

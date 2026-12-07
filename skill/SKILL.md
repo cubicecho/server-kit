@@ -39,7 +39,7 @@ A new server needs the `cubicecho-backend` skill's archetype file, then boot, da
 
 ## Versions
 
-One set for every server. The kit has the singletons as peers, so npm refuses a server outside these ranges. What only one entry needs is an optional peer that the server installs itself: `postgres` for `/db`; `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing` for `/auth`; `@cubicecho/graphql-mcp` for `/mcp`, and `@cubicecho/mcp-host` for a hand-written door and its stateless-door helpers; `zod` for `/names` and `/auth-mode`; `@cubicecho/graphql-mdns-discovery` for `/discovery`, and `@cubicecho/mcp-discovery` with it to announce an MCP door; `bonjour-service` to announce.
+One set for every server. The kit has the singletons as peers, so npm refuses a server outside these ranges. What only one entry needs is an optional peer that the server installs itself: `postgres` for `/db`; `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing` for `/auth`; `@cubicecho/graphql-mcp` for `/mcp`, and `@cubicecho/mcp-host` for a hand-written door and its stateless-door helpers; `zod` for `/names` and `/auth-mode`; `@cubicecho/graphql-mdns-discovery` for `/discovery`, and `@cubicecho/mcp-discovery` with it to announce an MCP door, `@cubicecho/provider-discovery` to announce a `/v1`; `bonjour-service` to announce.
 
 | Package | Version |
 |---|---|
@@ -60,8 +60,9 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 | `@cubicecho/graphql-mcp` (with `/mcp`) | ^4.1 |
 | `@cubicecho/mcp-host` (with `/mcp`; a hand-written door, `McpQuestions`, `McpCalls`) | ^1.3 |
 | `@cubicecho/mcp-discovery` (to announce an MCP door) | ^0.10 |
+| `@cubicecho/provider-discovery` (to announce an OpenAI-compatible `/v1`) | ^0.1 |
 | `@cubicecho/graphql-mdns-discovery` | ^1.2 |
-| `@cubicecho/discovery-core` (with `/discovery`, for the instance name; both discovery libraries use it too) | ^1.5, one copy |
+| `@cubicecho/discovery-core` (with `/discovery`, for the instance name; every discovery library uses it too) | ^1.8, one copy |
 | `bonjour-service` (to announce or look) | ^1.4 |
 | `zod` | ^4.6.5 (with `/names` and `/auth-mode`, a peer from it) |
 | `nodemailer` (an optional dependency) | ^10 |
