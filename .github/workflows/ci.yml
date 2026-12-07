@@ -1,8 +1,16 @@
-name: Test
+# release.yml follows this workflow by its name, so renaming it silently stops
+# every release.
+name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A second push to a branch makes the first run's answer worthless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
