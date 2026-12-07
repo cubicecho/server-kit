@@ -102,6 +102,7 @@ stopOnSignals(server, {
 - **`mcpRequiredHeaders` names the headers a call needs**, such as `['Authorization']`, in `_mcp._tcp`'s TXT record. Names only, never values. Leave it out for a door anyone may call. An invalid header name makes the MCP announcement fail, and that is only logged: check the log after the first `sync()`.
 - **One that fails is logged and the server carries on.** The name taken, multicast blocked: discovery is never a reason not to serve. The next `sync()` tries again.
 - **`options` is read when an announcement starts**, so a changed port takes effect on the next one.
+- **`close()` is for good.** A `sync()` after it (a settings save racing the shutdown) announces nothing, so the process never exits leaving a record other servers would still list.
 - Listen on the LAN (`0.0.0.0`), not only localhost, or what is announced can't be reached.
 
 ## The switches
