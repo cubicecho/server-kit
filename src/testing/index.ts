@@ -1,4 +1,3 @@
-import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
 import { consoleLogger, type Logger } from '../log/logger.ts';
 import type { McpSettings } from '../mcp/defaults.ts';
@@ -70,11 +69,13 @@ export function checkMcpBudget(
 }
 
 /**
- * Asks the tests' Postgres for its major.
+ * Asks the tests' Postgres for its major. PGlite is loaded here, not with the entry, so an app that uses only the
+ * other checks need not install it.
  *
  * @returns PGlite's major.
  */
 async function pgliteMajor(): Promise<number> {
+  const { PGlite } = await import('@electric-sql/pglite');
   const client = new PGlite('memory://');
   const { rows } = await client.query<{ server_version: string }>('show server_version');
   await client.close();

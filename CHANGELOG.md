@@ -1,3 +1,16 @@
+## [0.28.1](https://github.com/cubicecho/server-kit/compare/v0.28.0...v0.28.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **graphql:** hold the token limit at the parse too ([e953d72](https://github.com/cubicecho/server-kit/commit/e953d72322cd9cd67ffabe459c6f8d7650793abb))
+* **graphql:** price an unknown operation name at nothing ([e8bf61e](https://github.com/cubicecho/server-kit/commit/e8bf61ef3b3721098e5b327f2ccf9e2f96a50e1e))
+* **http:** serve the app for a path stat cannot look up ([cc860a7](https://github.com/cubicecho/server-kit/commit/cc860a7a35f55e5836744787f38cc99550b2c426))
+* **log:** make serializeError total ([5fcfd00](https://github.com/cubicecho/server-kit/commit/5fcfd006128d05421df036b0eb31b8e32631d20a))
+* **testing:** find every image and file postgresProblems should read ([f2ce83b](https://github.com/cubicecho/server-kit/commit/f2ce83b24e0c08fd8a398a12b083a7c6cfa20381))
+* **testing:** key schemaProblems by schema and table name ([7d5a3cc](https://github.com/cubicecho/server-kit/commit/7d5a3cc1a15df8cb6408229e2f0e656123724f23))
+* **testing:** load PGlite only when checkPostgresVersion runs ([2a355a1](https://github.com/cubicecho/server-kit/commit/2a355a1d45e4b436e7b46bb91443b6d17f21d3f1))
+
 # [0.28.0](https://github.com/cubicecho/server-kit/compare/v0.27.1...v0.28.0) (2026-12-07)
 
 

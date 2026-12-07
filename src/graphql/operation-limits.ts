@@ -58,11 +58,21 @@ const NODE_LIMIT_MESSAGE = 'Query exceeds the maximum allowed number of nodes.';
  *
  * @param operation - The operation.
  * @param defaultFieldCost - What a field costs when nothing prices it.
- * @returns The cost, or 0 when the variables do not fit, which execution reports.
+ * @returns The cost, or 0 when the variables do not fit or no operation has the name asked for, which execution
+ *   reports.
  * @throws QUERY_TOO_COMPLEX when it has too many selections to price. Fragments spread many times can make a short
  * document select a great many fields, so one too big to price is refused, never let through unpriced.
  */
 function priceOf({ schema, document, operationName, variables = {} }: Operation, defaultFieldCost: number): number {
+  // graphql-query-complexity reads the name of each operation it passes, and an anonymous one has none.
+  const isNameMissing =
+    operationName !== undefined &&
+    document.definitions.some(
+      (definition) => definition.kind === Kind.OPERATION_DEFINITION && definition.name?.value === operationName,
+    ) === false;
+  if (isNameMissing) {
+    return 0;
+  }
   try {
     return getComplexity({
       schema,
@@ -250,7 +260,8 @@ export function assertWithinLimits(operation: Operation, overrides: Partial<Oper
 
 /**
  * The Yoga plugin that holds every operation, subscriptions included, to the limits before it runs. The token limit
- * is held before the document is parsed, and the others once it has been validated.
+ * is held before the document is parsed, and the others once it has been validated. The token limit is held again at
+ * the parse, for a door that never hands Yoga params, such as graphql-ws through `yoga.getEnveloped()`.
  *
  * @param [overrides] - Bounds that replace the defaults.
  * @returns The plugin, for `createYoga({ plugins })`.
@@ -273,6 +284,9 @@ export function useOperationLimits(overrides: Partial<OperationLimitSettings> = 
       if (typeof params.query === 'string') {
         assertFewTokens(params.query, maxTokens);
       }
+    },
+    onParse: ({ params }) => {
+      assertFewTokens(params.source, maxTokens);
     },
     onExecute: check,
     onSubscribe: check,

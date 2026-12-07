@@ -1,25 +1,28 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, readFileSync, type Stats, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { MIN_POSTGRES_MAJOR, TESTED_POSTGRES_MAJOR } from '../consts.ts';
 
 const WORKFLOWS = '.github/workflows';
 /** The files in the workflows folder GitHub reads. */
 const WORKFLOW_FILE = /\.ya?ml$/;
-/** A Postgres image and its major: `postgres:18-alpine`, `pgvector/pgvector:pg18`. */
-const POSTGRES_IMAGE = /^\s*image:\s*["']?(?:postgres:|pgvector\/pgvector:pg)(\d+)/gm;
+/**
+ * A Postgres image and its major: `postgres:18-alpine`, `pgvector/pgvector:pg18`, either behind a registry or an
+ * organisation (`docker.io/library/postgres:18`, `ghcr.io/acme/postgres:18`), and as a list item (`- image: …`).
+ */
+const POSTGRES_IMAGE = /^\s*(?:-\s+)?image:\s*["']?(?:[^\s"'/]+\/)*(?:postgres:|pgvector:pg)(\d+)/gm;
 
 /** Where a repo says which Postgres it runs. */
 export interface PostgresFiles {
   /** The repository's root. */
   root: string;
   /**
-   * The compose file that is deployed.
+   * The compose file that is deployed, under `root` unless absolute.
    *
    * @defaultValue `docker-compose.yml`
    */
   deployed?: string;
   /**
-   * The compose file development runs, or `false` for a service that has none.
+   * The compose file development runs, under `root` unless absolute, or `false` for a service that has none.
    *
    * @defaultValue `docker-compose.dev.yml`
    */
@@ -56,9 +59,13 @@ export function postgresProblems(
   }: PostgresFiles,
   tested: number,
 ): PostgresFindings {
-  const deployedPath = join(root, deployed);
-  if (existsSync(deployedPath) === false) {
-    return { problems: [`${deployed} is missing: name the deployed compose file with \`deployed\``], warnings: [] };
+  const deployedPath = resolve(root, deployed);
+  const deployedKind = fileKind(deployedPath);
+  if (deployedKind !== undefined) {
+    return {
+      problems: [`${deployed} ${deployedKind}: name the deployed compose file with \`deployed\``],
+      warnings: [],
+    };
   }
   const deployedMajors = postgresMajors(deployedPath);
   const major = deployedMajors.at(0);
@@ -82,18 +89,47 @@ export function postgresProblems(
 }
 
 /**
+ * Looks a path up, following links.
+ *
+ * @param path - The path.
+ * @returns What is there, or undefined when nothing is, or it cannot be looked up.
+ */
+function statOf(path: string): Stats | undefined {
+  try {
+    return statSync(path, { throwIfNoEntry: false });
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Says what is wrong with a path that should name a file to read.
+ *
+ * @param path - The path.
+ * @returns `is missing` or `is not a file`, or undefined when it is a file.
+ */
+function fileKind(path: string): string | undefined {
+  const stats = statOf(path);
+  if (stats === undefined) {
+    return 'is missing';
+  }
+  return stats.isFile() ? undefined : 'is not a file';
+}
+
+/**
  * Compares the development compose file with what is deployed.
  *
  * @param root - The repository's root.
- * @param development - The file, under the root.
+ * @param development - The file, under the root unless absolute.
  * @param deployed - The major that is deployed.
  * @returns What is wrong: the file missing, no Postgres in it, or another major.
  */
 function developmentDisagreement(root: string, development: string, deployed: number): string[] {
-  const path = join(root, development);
-  if (existsSync(path) === false) {
+  const path = resolve(root, development);
+  const kind = fileKind(path);
+  if (kind !== undefined) {
     return [
-      `${development} is missing: name the development compose file with \`development\`, or pass \`development: false\``,
+      `${development} ${kind}: name the development compose file with \`development\`, or pass \`development: false\``,
     ];
   }
   return disagreement(development, postgresMajors(path), deployed);
@@ -103,16 +139,19 @@ function developmentDisagreement(root: string, development: string, deployed: nu
  * Lists the workflow files GitHub would run.
  *
  * @param root - The repository's root.
- * @returns The path of each YAML file directly in the workflows folder; none when there is no such folder.
+ * @returns The path of each YAML file directly in the workflows folder, a link to one included; none when there is
+ *   no such folder.
  */
 function workflowFiles(root: string): string[] {
   const folder = join(root, WORKFLOWS);
-  if (existsSync(folder) === false) {
+  const isFolder = statOf(folder)?.isDirectory() === true;
+  if (isFolder === false) {
     return [];
   }
-  return readdirSync(folder, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && WORKFLOW_FILE.test(entry.name))
-    .map((entry) => join(folder, entry.name));
+  return readdirSync(folder)
+    .filter((name) => WORKFLOW_FILE.test(name))
+    .map((name) => join(folder, name))
+    .filter((path) => statOf(path)?.isFile() === true);
 }
 
 /**
