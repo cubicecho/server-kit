@@ -147,8 +147,8 @@ const depthOf: Measure = (selectionSet, spread) => {
 };
 
 /**
- * How many aliases a selection set uses, counting a fragment's each time it is spread. An alias of `__typename`, or
- * one named `__typename`, is free, since clients add them.
+ * How many aliases a selection set uses, counting a fragment's each time it is spread. An alias of the `__typename`
+ * field is free, since clients add them; another field aliased `__typename` is not.
  *
  * @param selectionSet - The selection set.
  * @param spread - What a named fragment measures.
@@ -158,8 +158,8 @@ const aliasesOf: Measure = (selectionSet, spread) => {
   let aliases = 0;
   for (const selection of selectionSet.selections) {
     if (selection.kind === Kind.FIELD) {
-      const isFree =
-        selection.name.value === TypeNameMetaFieldDef.name || selection.alias?.value === TypeNameMetaFieldDef.name;
+      // Only the field itself is free: any other field may be aliased __typename.
+      const isFree = selection.name.value === TypeNameMetaFieldDef.name;
       if (selection.alias !== undefined && isFree === false) {
         aliases++;
       }

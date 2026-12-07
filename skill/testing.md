@@ -129,5 +129,5 @@ it('rejects a body over the body limit with 413', async () => {
 - `bodyLimit` is a string express parses (`'1mb'`), so the 413 test can't compute from it; `OVERSIZED_PADDING_BYTES` names which limit it is past.
 - One test per server that a list past `maxPageSize` answers `DRIZZLE_LIMIT_EXCEEDED` proves `limits` is configured.
 - A service repeats the 413 test against `/mcp`.
-- A server with `useIntrospectionGate` stubs `NODE_ENV=production` for one file and asks `getIntrospectionQuery()` and a `__type` query as nobody, an app's key and whoever `allow` lets in. It also asks as nobody straight after a person, which proves Yoga's validation cache doesn't hand the person's answer on, and checks a typo gets no `Did you mean`.
+- A server with `useIntrospectionGate` stubs `NODE_ENV=production` for one file and asks `getIntrospectionQuery()` and a `__type` query as nobody, an app's key and whoever `allow` lets in. It also asks as nobody straight after a person, which proves Yoga's validation cache doesn't hand the person's answer on, and checks that a typo, and a variable that doesn't coerce, get no `Did you mean`.
 - The masked-error line can be observed with `vi.spyOn(console, 'error')`: assert it holds the original message and **not** the variables sent.

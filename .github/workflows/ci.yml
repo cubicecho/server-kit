@@ -1,0 +1,69 @@
+# release.yml follows this workflow by its name, so renaming it silently stops
+# every release.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A second push to a branch makes the first run's answer worthless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.peers }} peers)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # newest: the lockfile, which holds the top of every peer range.
+        # lowest: the bottom majors of the ranges that span two, graphql
+        # ^16 || ^17 and postgres ^3.4 || ^4, so a server still on the older
+        # one is tested too.
+        peers: [newest, lowest]
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env: { POSTGRES_PASSWORD: ci }
+        ports: ["5418:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      # The newest server that has to be refused.
+      old-postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: ci }
+        ports: ["5417:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_POSTGRES_URL: postgres://postgres:ci@127.0.0.1:5418/postgres
+      TEST_OLD_POSTGRES_URL: postgres://postgres:ci@127.0.0.1:5417/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Install the lowest peer majors
+        if: matrix.peers == 'lowest'
+        run: |
+          npm install --no-save graphql@16 postgres@3
+          grep '"version"' node_modules/graphql/package.json node_modules/postgres/package.json
+      - run: npx biome ci .
+        if: matrix.peers == 'newest'
+      - run: npm run check:types
+      - run: npm test
+      # What ships is the same whatever the peers, so one leg checks it.
+      - run: npm run build
+        if: matrix.peers == 'newest'
+      - run: npm run llms
+        if: matrix.peers == 'newest'
+      - run: npm run docs:check
+        if: matrix.peers == 'newest'
+      - name: Package contents
+        if: matrix.peers == 'newest'
+        run: |
+          npm pack --dry-run --ignore-scripts 2>&1 | tee pack.log
+          grep -q ' llms.txt$' pack.log && grep -q '_agents/docs/' pack.log
