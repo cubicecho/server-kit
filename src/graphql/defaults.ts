@@ -6,7 +6,7 @@ export interface OperationLimitSettings {
   defaultPageSize: number;
   /** The largest `limit` a request may ask for. */
   maxPageSize: number;
-  /** Tokens per document, counted while it is parsed: graphql-js's validation grows with the square of its length. */
+  /** Tokens per document, counted before it is parsed: graphql-js's validation grows with the square of its length. */
   maxTokens: number;
   /** Deepest selection accepted. */
   maxDepth: number;

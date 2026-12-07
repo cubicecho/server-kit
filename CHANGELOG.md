@@ -1,3 +1,19 @@
+# [0.27.0](https://github.com/cubicecho/server-kit/compare/v0.26.0...v0.27.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **auth-mode:** admit one caller at a time to the pairing window ([573fbdd](https://github.com/cubicecho/server-kit/commit/573fbddf238d0c8e3956177f555a2b1d185c0f0b))
+* **auth-mode:** shut the pairing window once there is an account ([1af8205](https://github.com/cubicecho/server-kit/commit/1af82054e2d93794ee79c6534fde32adcc859a22))
+* **graphql:** count a field aliased __typename against maxAliases ([f14f91e](https://github.com/cubicecho/server-kit/commit/f14f91ef9331dc3491b6e13dc964c9ae916095dc))
+* **graphql:** take hints off variable errors for a caller not let in ([05ff0ab](https://github.com/cubicecho/server-kit/commit/05ff0ab5c7bd39d9c7a80992e7da434599bf6600))
+
+
+### BREAKING CHANGES
+
+* **auth-mode:** createPairingWindow requires a hasAccounts option, such
+as `hasAccounts: () => hasUsers(db)`.
+
 # [0.26.0](https://github.com/cubicecho/server-kit/compare/v0.25.0...v0.26.0) (2026-12-07)
 
 

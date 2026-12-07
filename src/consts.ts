@@ -17,7 +17,11 @@ export const SqlState = {
   UniqueViolation: '23505',
 } as const;
 
+/** Milliseconds in one second. */
 export const MS_PER_SECOND = 1000;
+/** Seconds in one minute. */
 export const SECONDS_PER_MINUTE = 60;
-export const MS_PER_MINUTE = SECONDS_PER_MINUTE * MS_PER_SECOND;
+/** Milliseconds in one minute. */
+export const MS_PER_MINUTE = 60_000;
+/** Seconds in one day. */
 export const SECONDS_PER_DAY = 86_400;

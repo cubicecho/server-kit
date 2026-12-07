@@ -7,7 +7,8 @@
 // 2. A file over CONTENTS_AFTER lines opens with a contents list linking each of its `##` headings.
 // 3. Every relative link between the skill's files, and from the pointer in
 //    `.claude/skills/cubicecho-server-kit/SKILL.md`, names a file that exists and a heading that is in it.
-// 4. The "Versions" table in `SKILL.md` has a row for every peer in `package.json`, in the same range.
+// 4. The "Versions" table in `SKILL.md` has a row for every peer in `package.json`, in the same range,
+//    and its row for the kit itself admits the kit's own version.
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -166,9 +167,31 @@ function versionRows(text) {
     });
 }
 
+/**
+ * Whether a caret range admits a version. On 0.x a caret holds the minor, so `^0.20` refuses 0.26.
+ * Only the major and minor are compared: the table names no patch the kit has to be past.
+ */
+function caretAdmits(range, version) {
+  const wanted = range.match(/^\^(\d+)(?:\.(\d+))?/);
+  const [major, minor] = version.split('.');
+  if (wanted === null) {
+    return false;
+  }
+  const [, wantedMajor, wantedMinor = '0'] = wanted;
+  const isZeroMajor = wantedMajor === '0';
+  if (isZeroMajor) {
+    return major === '0' && minor === wantedMinor;
+  }
+  return major === wantedMajor && Number(minor) >= Number(wantedMinor);
+}
+
 const SKILL = join(SKILL_DIR, 'SKILL.md');
 const rows = versionRows(readFileSync(SKILL, 'utf8'));
-const { peerDependencies = {} } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+const {
+  name: kitName,
+  version: kitVersion,
+  peerDependencies = {},
+} = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 if (rows === undefined) {
   problems.push(`skill/SKILL.md has no "${VERSIONS_HEADING}" section.`);
 } else {
@@ -182,6 +205,14 @@ if (rows === undefined) {
         `skill/SKILL.md's Versions table gives ${name} ${range}, and package.json's peer range is ${peer}.`,
       );
     }
+  }
+  const kitRange = listed.get(kitName);
+  if (kitRange === undefined) {
+    problems.push(`skill/SKILL.md's Versions table has no row for ${kitName}.`);
+  } else if (caretAdmits(kitRange, kitVersion) === false) {
+    problems.push(
+      `skill/SKILL.md's Versions table gives ${kitName} ${kitRange}, which does not admit its version ${kitVersion}.`,
+    );
   }
 }
 

@@ -44,6 +44,7 @@ checkAuthMode({ mode: authMode, variable: AUTH_MODE_VARIABLE, listenHost: HOST, 
 - **Unset or empty is `secure`. A typo is a boot error** (`AuthModeError`, a `DatabaseBootError`) that names the allowed values. Never fall back.
 - **`checkAuthMode` logs the mode on every boot** through the server's `Logger`, as a `warn` in `trusted` and `off`, and refuses `off` unless the listen address is loopback or private. A wildcard bind passes only when every interface is private, as in a container on a bridge network; on a host with a public address, pass `HOST=192.168.1.10` or `127.0.0.1`. It also refuses `off` when `SERVER_URL` is a public name (`https://notes.example.com`): behind Traefik or any reverse proxy every caller arrives from the proxy's private address, so the bind check passes and the internet would be the owner. A server the internet reaches runs `secure`.
 - With zod parsing the whole environment, use `authModeSchema` in it, then check `offered` yourself, or call `parseAuthMode` on the raw value.
+- **Name the modes from `/auth-mode`, never as strings**: `AuthMode.Off`, `AUTH_MODES` for every mode (what `offered` is when left out) and `DEFAULT_AUTH_MODE` for what an unset variable means. `isPrivateListen(host)` is the bind check `checkAuthMode` already runs, so a server doesn't call it.
 
 ## Guards
 
@@ -54,6 +55,7 @@ app.use(authModeGuards({ mode: authMode, allowedHosts: () => [serverUrl(), ...al
 ```
 
 - **One middleware, which only calls `next` in `secure`.** In `trusted` and `off`: a public `req.ip` is refused, then a foreign `Host` (DNS rebinding), then a foreign `Origin`, each with 403. These are `/http`'s `createHostMiddleware` and `createOriginMiddleware` (boot.md); don't mount them twice.
+- **The public-address refusal is `createClientAddressMiddleware`**, which `authModeGuards` mounts first: don't mount it yourself. Code that differs only between `secure` and the other two asks `isNetworkTrusted(authMode)`, true in `trusted` and `off`.
 - **`req.ip` is only right when `trust proxy` is** (auth.md, the throttle). Behind a proxy on the LAN, trust that proxy; never `true` on a port the internet reaches.
 - **Keep Yoga's CSRF protection on** in every mode. `off` drops credentials, not the browser's protections.
 
