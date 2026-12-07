@@ -6,13 +6,13 @@ const STARTED_AT = new Date('2026-12-06T12:00:00Z');
 const LAN = '192.168.1.20';
 
 /**
- * A window with a clock and a paired switch the test moves.
+ * A window with a clock, a paired switch and an accounts switch the test moves.
  *
  * @param authMode - The server's mode.
- * @returns The window, the clock in minutes after boot, and the switch.
+ * @returns The window, the clock in minutes after boot, and the switches.
  */
 function windowFor(authMode: AuthMode) {
-  const state = { minutes: 0, paired: false, asked: 0 };
+  const state = { minutes: 0, paired: false, accounts: false, asked: 0 };
   const window = createPairingWindow(
     {
       authMode,
@@ -20,6 +20,10 @@ function windowFor(authMode: AuthMode) {
       isPaired: async () => {
         state.asked += 1;
         return state.paired;
+      },
+      hasAccounts: async () => {
+        state.asked += 1;
+        return state.accounts;
       },
     },
     {},
@@ -75,9 +79,30 @@ describe('createPairingWindow', () => {
     expect(state.asked).toBe(1);
   });
 
+  it('admits nobody once there is an account, though nothing is paired', async () => {
+    const { admits, state } = windowFor(AuthMode.Trusted);
+    state.accounts = true;
+    expect(await admits(LAN)).toBe(false);
+    expect(await admits('127.0.0.1')).toBe(false);
+  });
+
+  it('shuts for good at the first account', async () => {
+    const { admits, state } = windowFor(AuthMode.Trusted);
+    expect(await admits(LAN)).toBe(true);
+    state.accounts = true;
+    expect(await admits(LAN)).toBe(false);
+    state.accounts = false;
+    expect(await admits(LAN)).toBe(false);
+  });
+
   it('takes a longer or shorter window', async () => {
     const window = createPairingWindow(
-      { authMode: AuthMode.Trusted, startedAt: STARTED_AT, isPaired: async () => false },
+      {
+        authMode: AuthMode.Trusted,
+        startedAt: STARTED_AT,
+        isPaired: async () => false,
+        hasAccounts: async () => false,
+      },
       { openMinutes: 2 },
     );
     expect(window.endsAt).toEqual(new Date(STARTED_AT.getTime() + 2 * MS_PER_MINUTE));
