@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index, pgTable, primaryKey, serial, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, pgSchema, pgTable, primaryKey, serial, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 import { id } from '../columns/index.ts';
 import { schemaProblems } from './schema-problems.ts';
@@ -88,5 +88,39 @@ describe('schemaProblems', () => {
       'users is listed as derived and is referenced',
       'posts is listed with a legacy id and has a UUIDv7 one',
     ]);
+  });
+
+  it('keys a table outside the default schema by its schema and name, so one name in two schemas is two tables', () => {
+    const legacy = pgSchema('legacy');
+    const legacyUsers = legacy.table('users', { id: serial('id').primaryKey() });
+    const { tables } = schemaProblems({ users, legacyUsers });
+    expect([...tables.keys()]).toEqual(['users', 'legacy.users']);
+    expect(tables.get('users')).toEqual([]);
+    expect(tables.get('legacy.users')?.join()).toContain('its id is serial');
+  });
+
+  it('names an exception outside the default schema by its schema and name', () => {
+    const legacy = pgSchema('legacy');
+    const legacyUsers = legacy.table('users', { id: text('id').primaryKey() });
+    const legacyLog = legacy.table('log', { entity: text('entity').primaryKey() });
+    const excused = schemaProblems(
+      { users, legacyUsers, legacyLog },
+      { derived: { 'legacy.log': 'Triggers write it.' }, legacyIds: { 'legacy.users': 'From before.' } },
+    );
+    expect([...excused.tables.values()].flat()).toEqual([]);
+    expect(excused.exceptions).toEqual([]);
+    const bare = schemaProblems({ users, legacyUsers }, { legacyIds: { users: 'From before.' } });
+    expect(bare.tables.get('legacy.users')?.join()).toContain('its id is text');
+    expect(bare.exceptions).toEqual(['users is listed with a legacy id and has a UUIDv7 one']);
+  });
+
+  it('finds a derived table referenced from another schema', () => {
+    const audit = pgSchema('audit');
+    const trail = audit.table('trail', { entity: text('entity').primaryKey() });
+    const notes = pgTable('notes', { id: id(), entity: text('entity').references(() => trail.entity) }, (table) => [
+      index('n').on(table.entity),
+    ]);
+    const { exceptions } = schemaProblems({ trail, notes }, { derived: { 'audit.trail': 'x' } });
+    expect(exceptions).toEqual(['audit.trail is listed as derived and is referenced']);
   });
 });

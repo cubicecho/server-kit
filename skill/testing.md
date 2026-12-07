@@ -20,7 +20,7 @@ checkSchemaConventions(dbSchema, {
 ```
 
 - One test per table: ids, join tables, time zones and foreign-key indexes (database.md). It reads the Drizzle tables, so it needs no database.
-- `derived` and `legacyIds` excuse a table from the id rule, by SQL name, with the reason as a sentence. An exception nothing needs fails. A `derived` table meets the three conditions in database.md; `legacyIds` is for a text id from before ids were UUIDv7, never a new table.
+- `derived` and `legacyIds` excuse a table from the id rule, by SQL name (`legacy.users` for a table in `pgSchema('legacy')`), with the reason as a sentence. An exception nothing needs fails. A `derived` table meets the three conditions in database.md; `legacyIds` is for a text id from before ids were UUIDv7, never a new table.
 - Whether a row with an id should have been a join, or the other way round, is for review.
 - A server still on Postgres 17 adds it in the release that moves it to 18. Until then, `schemaProblems` lists what will be needed.
 
