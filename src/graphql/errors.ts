@@ -1,7 +1,5 @@
 import { GraphQLError } from 'graphql';
-
-/** The status an operation refused before it runs is answered with. */
-const BAD_REQUEST = 400;
+import { HttpStatus } from '../http/status.ts';
 
 /** The `extensions.code` values clients branch on. */
 export const ErrorCode = {
@@ -105,7 +103,7 @@ export function rateLimited(message: string, retryAfter: number, detail?: string
  * @returns The error, answered as a 400.
  */
 export function tooComplex(message: string): GraphQLError {
-  return codedError(ErrorCode.QueryTooComplex, message, { http: { status: BAD_REQUEST } });
+  return codedError(ErrorCode.QueryTooComplex, message, { http: { status: HttpStatus.BadRequest } });
 }
 
 /**
