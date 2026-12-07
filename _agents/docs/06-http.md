@@ -25,6 +25,7 @@ stopOnSignals(server, { before: () => scheduler.stop(), after: closeDatabase });
 
 - Mount `/healthz` and `mountAuthRedirects` before the static handler, which answers every path.
 - `checkHealth` logs why Postgres did not answer and never says it: anyone may ask, and a driver's error names hosts. `checkHealth(db, version, log, authMode)` adds the server's auth mode (12-auth-mode.md) to the answer as `authMode`.
+- `createStaticHandler` answers only `GET` and `HEAD`: any other method is a 405 with `Allow: GET, HEAD`. A path with malformed escapes or a NUL is a 400, and one that resolves outside the root is a 403.
 - `createStaticHandler` keeps `/assets/` and `/_expo/` files for a year (`createStaticHandler(dir, { immutableCacheSeconds })` changes that), and answers 404 for one that is gone. Anything else that is not a file is `index.html`.
 - `stopOnSignals` drains, runs `after`, and exits within `shutdownDeadlineSeconds`, under Docker's 10. A second signal exits at once.
 - `cutOff` runs at the drain deadline and is awaited before the open connections are cut: end SSE streams there, so a client reads a clean end instead of a reset.
