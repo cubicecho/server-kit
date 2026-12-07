@@ -81,6 +81,43 @@ describe('serializeError', () => {
     const once = serializeError(new Error('x'));
     expect(serializeError(once)).toBe(once);
   });
+
+  it('describes a thrown object with no prototype by its tag', () => {
+    expect(serializeError(Object.create(null))).toEqual({
+      name: 'object',
+      message: '[object Object]',
+      stack: '[object Object]',
+    });
+  });
+
+  it('describes an error whose message, name, stack, code or cause cannot be read', () => {
+    const hostile = new Error('kept');
+    for (const key of ['message', 'name', 'stack', 'code', 'cause']) {
+      Object.defineProperty(hostile, key, {
+        get: () => {
+          throw new Error(`no ${key}`);
+        },
+      });
+    }
+    expect(serializeError(hostile)).toEqual({ name: 'Error', message: '', stack: 'Error: ' });
+  });
+
+  it('describes an error whose constructor is gone', () => {
+    const orphan = new Error('no class');
+    Object.defineProperty(orphan, 'constructor', { value: undefined });
+    expect(serializeError(orphan)).toMatchObject({ name: 'Error', message: 'no class' });
+  });
+
+  it('describes a revoked proxy, as an Error or not, with a fixed placeholder', () => {
+    const { proxy: revokedError, revoke: revokeError } = Proxy.revocable(new Error('gone'), {});
+    revokeError();
+    const { proxy: revokedObject, revoke: revokeObject } = Proxy.revocable({}, {});
+    revokeObject();
+    const unserializable = { name: 'unknown', message: '[unserializable]', stack: 'unknown: [unserializable]' };
+    expect(serializeError(revokedError)).toEqual(unserializable);
+    expect(serializeError(revokedObject)).toEqual(unserializable);
+    expect(serializeError(new Error('outer', { cause: revokedError }))).toMatchObject({ message: 'outer' });
+  });
 });
 
 describe('consoleLogger', () => {
@@ -112,6 +149,11 @@ describe('consoleLogger', () => {
     expect(printed).not.toContain('hunter2');
     expect(printed).toContain('users_email" (23505)');
     expect(printed).toContain('insert into "users" values ($1)');
+  });
+  it('logs a thrown value it cannot describe rather than throwing', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    consoleLogger.error('failed', { error: Object.create(null) });
+    expect(error).toHaveBeenCalledWith('failed', '[object Object]');
   });
 });
 
