@@ -1,3 +1,17 @@
+## [0.28.3](https://github.com/cubicecho/server-kit/compare/v0.28.2...v0.28.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* **auth-mode:** count a session cookie only with a value, and read an empty prefix as the default ([5f9d157](https://github.com/cubicecho/server-kit/commit/5f9d1578a0edf36e178a96c6aa7c71a29468c022))
+* **auth-mode:** refuse a pairing caller once its run has settled ([c58006b](https://github.com/cubicecho/server-kit/commit/c58006bbf0bd1ff4a900d39cc0c2dd7aaddfd204))
+* **auth-mode:** warn about plain http whatever the scheme's case ([fa7b3fc](https://github.com/cubicecho/server-kit/commit/fa7b3fcb0fdf4255afa5ea94c5bec654ce9d7095))
+* **discovery:** announce nothing after close, and keep errors out of log messages ([f42201e](https://github.com/cubicecho/server-kit/commit/f42201ef11177aa9694153fa589d6ba9f3f4e551))
+* **http:** end a drain when its requests do, and never hang on a step ([c6c38f0](https://github.com/cubicecho/server-kit/commit/c6c38f0b57e402852eabff9c51f59f1f1a5246be))
+* **mcp:** answer a discover refusal with its id, and a failed check in JSON-RPC ([7d0cda8](https://github.com/cubicecho/server-kit/commit/7d0cda8dbd531480d863759a781b28ec88df76ec))
+* **mcp:** reach every call that shares a scope and an id ([e620e00](https://github.com/cubicecho/server-kit/commit/e620e00a062361e32d659dff0286ac6688c77f7e))
+* **mcp:** stop waiting on a question that could not be sent ([5268c65](https://github.com/cubicecho/server-kit/commit/5268c659883c4fb3edeb8c53f7f7d8c5f20cd658))
+
 ## [0.28.2](https://github.com/cubicecho/server-kit/compare/v0.28.1...v0.28.2) (2026-12-07)
 
 
