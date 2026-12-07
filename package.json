@@ -84,6 +84,7 @@
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "prepack": "npm run build && agent-docs llms",
+    "version": "node scripts/set-kit-version.mjs",
     "check": "npm run check:biome && npm run check:types",
     "check:biome": "biome check --write .",
     "check:types": "tsc --noEmit",
