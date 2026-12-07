@@ -1,10 +1,11 @@
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   resolve: {
-    // graphql ships two builds: Vite follows `module` and Node follows `main`, and their instanceof checks disagree.
-    alias: [{ find: /^graphql$/, replacement: resolve(import.meta.dirname, 'node_modules/graphql/index.js') }],
+    // graphql ships two builds, and Vite and Node can pick different ones, whose instanceof checks disagree. Every
+    // import takes the one Node resolves, which the dependencies Vitest leaves to Node load.
+    alias: [{ find: /^graphql$/, replacement: fileURLToPath(import.meta.resolve('graphql')) }],
   },
   test: { pool: 'threads', include: ['src/**/*.test.ts'] },
 });
