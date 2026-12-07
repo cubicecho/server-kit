@@ -1,3 +1,10 @@
+# [0.31.0](https://github.com/cubicecho/server-kit/compare/v0.30.0...v0.31.0) (2026-12-07)
+
+
+### Features
+
+* **discovery:** announce a provider without _graphql._tcp ([986eb41](https://github.com/cubicecho/server-kit/commit/986eb41b85a4f8f666a997b11d6cbfc00f48fb1e)), closes [#85](https://github.com/cubicecho/server-kit/issues/85)
+
 # [0.30.0](https://github.com/cubicecho/server-kit/compare/v0.29.0...v0.30.0) (2026-12-07)
 
 
