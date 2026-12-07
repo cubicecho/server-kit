@@ -261,6 +261,25 @@ describe('useOperationLimits, over HTTP on Yoga 6', () => {
     expect(parseEnveloped('{ __typename }').definitions).toHaveLength(1);
   });
 
+  it('leaves an operation name the document lacks for a subscribe through getEnveloped to report', async () => {
+    const query = 'subscription { node { id } }';
+    const {
+      schema,
+      parse: parseEnveloped,
+      subscribe,
+      contextFactory,
+    } = serve().getEnveloped({
+      params: { query, operationName: 'Missing' },
+    });
+    const contextValue = await contextFactory();
+    const document = parseEnveloped(query);
+    // Yoga's executor's own answer, not a TypeError from pricing.
+    expect(() => subscribe({ schema, document, operationName: 'Missing', contextValue })).toThrow(
+      'Must provide an operation.',
+    );
+    expect(ran).not.toHaveBeenCalled();
+  });
+
   it('refuses a subscription that is too deep, and starts nothing', async () => {
     const query = `subscription { node { ${nested(maxDepth + 1)} } }`;
     const { text } = await send(query, { accept: 'text/event-stream' });
@@ -281,6 +300,15 @@ describe('assertWithinLimits', () => {
     const document = parse('{ __typename b c }');
     expect(() => assertWithinLimits({ schema, document }, { maxCost: 2 })).not.toThrow();
     expect(() => assertWithinLimits({ schema, document }, { maxCost: 1 })).toThrow(/costs 2/);
+  });
+
+  it('leaves an operation name the document lacks for execution to report', () => {
+    expect(() => assertWithinLimits({ schema, document: parse('{ b }'), operationName: 'Named' })).not.toThrow();
+    const named = parse('query First { b } query Second { c }');
+    expect(() => assertWithinLimits({ schema, document: named, operationName: 'Third' })).not.toThrow();
+    expect(() => assertWithinLimits({ schema, document: named, operationName: 'Second' }, { maxCost: 0 })).toThrow(
+      /costs 1/,
+    );
   });
 
   it('leaves a missing variable for execution to report', () => {
