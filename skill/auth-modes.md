@@ -70,7 +70,8 @@ export const contextFor = ownerWhenKeyless(buildContext, { authMode, owner: (ip)
 ```
 
 - **`owner` builds the context a signed-in owner would get**: the first admin (`claimFirstAdmin`, auth.md), with the same abilities. A server with no owner yet (before setup) throws there, which reaches the client as an error.
-- **A credential that is sent is still checked.** `ownerWhenKeyless` hands it to the app's factory, so a bad key is refused, never upgraded to owner. A credential is an `Authorization` header or a better-auth session cookie (`hasCredential`).
+- **A credential that is sent is still checked.** `ownerWhenKeyless` hands it to the app's factory, so a bad key is refused, never upgraded to owner. A credential is an `Authorization` header or the app's own better-auth session cookie (`hasCredential`).
+- **A server that uses session cookies passes its `cookiePrefix`** (better-auth's `advanced.cookiePrefix`) to `ownerWhenKeyless` and `createDiscoverGate`, and gives each app its own. A browser sends every app on one host the same cookies whatever the port, so with the default `better-auth` prefix on two apps, signing in to one sends that session to the other, and in `off` it takes the owner context away. Only `<prefix>.session_token` and `<prefix>-session_token`, with or without `__Secure-`, count.
 - **No 401 and no metadata**: keep `mountProtectedResourceMetadata` and every challenge in one place in `createApp` (mcp.md) and leave them out when `authMode === AuthMode.Off`, so an MCP client connects with the bare URL: `claude mcp add --transport http notes http://nas.lan:4000/mcp`.
 - **Wrap once.** A door handed an already-wrapped factory takes `contextFromRequest(contextFor)`; `contextFromRequest(buildContext, { authMode, owner })` is the same for a door whose factory isn't.
 

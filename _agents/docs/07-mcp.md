@@ -47,7 +47,7 @@ const gate = createDiscoverGate({
 app.all('/mcp', express.json({ limit: HTTP_DEFAULTS.bodyLimit }), gate, mcp);
 ```
 
-- `createDiscoverGate({ authMode, isAnnouncing, isCaller, message, challenge?, isCredentialed? })` acts only on a `server/discover` body and passes everything else. It lets a keyless one through in `off`, and in `trusted` while `isAnnouncing()` (the same switch as `createLanAdvertiser`'s `isWanted`); one with a credential through when `isCaller` says it is valid; and answers the rest 401 with `refuseJsonRpc` and the challenge, which it never sends in `off`.
+- `createDiscoverGate({ authMode, isAnnouncing, isCaller, message, challenge?, cookiePrefix?, isCredentialed? })` acts only on a `server/discover` body and passes everything else. It lets a keyless one through in `off`, and in `trusted` while `isAnnouncing()` (the same switch as `createLanAdvertiser`'s `isWanted`); one with a credential through when `isCaller` says it is valid; and answers the rest 401 with `refuseJsonRpc` and the challenge, which it never sends in `off`. `cookiePrefix` is the app's better-auth cookie prefix, for the default `isCredentialed` (`hasCredential`, 12-auth-mode.md).
 - `isKeylessDiscover(req)` is mcp-host's, re-exported: true for a single POSTed `server/discover` that mcp-host's `isLegacyRequest` puts on the 2026-07-28 path. It does not look at credentials: in `trusted` while announcing, the answer is the same with or without one. A hand-written key check lets a request through keylessly only when `authMode === 'trusted' && announcing() && (await isKeylessDiscover(request))`.
 - `checkMcpBudget` holds one tool to `MCP_DEFAULTS.maxToolSchemaChars` and the listing to `maxToolListChars`. List through a real client, as an agent would.
 

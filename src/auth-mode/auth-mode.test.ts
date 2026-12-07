@@ -214,10 +214,20 @@ describe('checkAuthMode', () => {
 describe('hasCredential', () => {
   it('sees Authorization and a better-auth session cookie, and nothing else', () => {
     expect(hasCredential(new Headers({ authorization: 'Bearer notes_x' }))).toBe(true);
-    expect(hasCredential(new Headers({ cookie: 'theme=dark; __Secure-notes.session_token=abc' }))).toBe(true);
+    expect(hasCredential(new Headers({ cookie: 'theme=dark; __Secure-better-auth.session_token=abc' }))).toBe(true);
+    expect(hasCredential(new Headers({ cookie: 'better-auth-session_token=abc' }))).toBe(true);
     expect(hasCredential(new Headers({ cookie: 'theme=dark' }))).toBe(false);
     expect(hasCredential(new Headers({ authorization: '' }))).toBe(false);
     expect(hasCredential(new Headers())).toBe(false);
+  });
+
+  it("reads only the app's own session cookie, since apps on one host share cookies across ports", () => {
+    const otherApp = new Headers({ cookie: 'theme=dark; notes.session_token=abc' });
+    expect(hasCredential(otherApp)).toBe(false);
+    expect(hasCredential(otherApp, 'tasks')).toBe(false);
+    expect(hasCredential(otherApp, 'notes')).toBe(true);
+    expect(hasCredential(new Headers({ cookie: '__Secure-notes.session_token=abc' }), 'notes')).toBe(true);
+    expect(hasCredential(new Headers({ cookie: 'mynotes.session_token=abc' }), 'notes')).toBe(false);
   });
 });
 
@@ -236,6 +246,14 @@ describe('ownerWhenKeyless', () => {
 
   it('leaves the factory alone outside off', () => {
     expect(ownerWhenKeyless(contextFor, { authMode: AuthMode.Trusted, owner })).toBe(contextFor);
+  });
+
+  it("acts as the owner under another app's session cookie, and reads its own under cookiePrefix", async () => {
+    const otherApp = new Headers({ cookie: 'tasks.session_token=abc' });
+    const own = new Headers({ cookie: 'notes.session_token=abc' });
+    const keyless = ownerWhenKeyless(contextFor, { authMode: AuthMode.Off, owner, cookiePrefix: 'notes' });
+    expect(await keyless(otherApp)).toEqual({ user: 'owner' });
+    expect(await keyless(own)).toEqual({ user: null });
   });
 
   describe('on /graphql, through Yoga', () => {

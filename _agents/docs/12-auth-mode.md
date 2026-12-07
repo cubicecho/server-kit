@@ -43,8 +43,8 @@ const contextFor = ownerWhenKeyless(appContextFor, { authMode, owner: () => owne
 // /mcp: contextFromRequest(contextFor)
 ```
 
-- `ownerWhenKeyless(contextFor, { authMode, owner, isCredentialed? })` returns the app's factory as it is outside `off`. In `off`, a call with no credential gets `owner(ip)`: the owner's principal as the app builds it for a signed-in owner, so graphql-casl lets it through. A credential that is sent still goes to the app's factory, so a bad one is refused as in every mode.
-- `hasCredential(headers)` is the default `isCredentialed`: a non-empty `Authorization`, or a better-auth session cookie (`…session_token`, any prefix).
+- `ownerWhenKeyless(contextFor, { authMode, owner, cookiePrefix?, isCredentialed? })` returns the app's factory as it is outside `off`. In `off`, a call with no credential gets `owner(ip)`: the owner's principal as the app builds it for a signed-in owner, so graphql-casl lets it through. A credential that is sent still goes to the app's factory, so a bad one is refused as in every mode.
+- `hasCredential(headers, cookiePrefix?)` is the default `isCredentialed`, with the `cookiePrefix` given: a non-empty `Authorization`, or the app's own better-auth session cookie, `<prefix>.session_token` or `<prefix>-session_token`, with or without `__Secure-`. `cookiePrefix` is the app's better-auth `advanced.cookiePrefix`, `better-auth` unless given. Another prefix's cookie is not a credential: apps on one host receive each other's cookies, whatever the port, so each app sets its own prefix and passes it here.
 - `/mcp`'s `contextFromRequest(contextFor, { authMode, owner })` wraps the factory the same way, for a door whose factory isn't already wrapped.
 - **No 401 and no metadata in `off`**: leave `mountProtectedResourceMetadata` and every `WWW-Authenticate` out (06-http.md), so an MCP client connects with the bare URL.
 
