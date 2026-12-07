@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { MS_PER_SECOND } from '../consts.ts';
 import { consoleLogger, type Logger } from '../log/logger.ts';
 import { serializeError } from '../log/serialize.ts';
+import { withDefaults } from '../settings.ts';
 import { LOCK_DEFAULTS, type LockSettings } from './defaults.ts';
 import { DatabaseLockError, DatabaseLockErrorCode } from './errors.ts';
 
@@ -105,7 +106,10 @@ async function describeHolder(session: LockSession, key: ReturnType<typeof keyPa
  */
 export async function holdPostgresLock(session: LockSession, options: LockOptions): Promise<ReleaseLock> {
   const { app, onLost, advice = DEFAULT_LOCK_ADVICE, log = consoleLogger } = options;
-  const { waitMs = LOCK_DEFAULTS.waitMs, retryDelayMs = LOCK_DEFAULTS.retryDelayMs } = options;
+  const { waitMs, retryDelayMs } = withDefaults(LOCK_DEFAULTS, {
+    waitMs: options.waitMs,
+    retryDelayMs: options.retryDelayMs,
+  });
   const key = keyParameter(options.key);
   let isHeld = false;
   let isReleasing = false;
