@@ -1,3 +1,13 @@
+## [0.28.2](https://github.com/cubicecho/server-kit/compare/v0.28.1...v0.28.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **db:** decide TLS from the hosts postgres-js connects to ([955a783](https://github.com/cubicecho/server-kit/commit/955a783e09301676d0d7d4d652ddeeef9c017e1c))
+* **db:** judge an IP host by the auth modes' address ranges ([782aba5](https://github.com/cubicecho/server-kit/commit/782aba528f1ed85d320f6412841eb5b8b5be77cc))
+* **db:** keep the TLS verification postgres-js already settled on ([ef93491](https://github.com/cubicecho/server-kit/commit/ef93491ac55346067e3a2d91cd011da3e6452a3b))
+* **db:** read boot messages and the maintenance target from the driver ([baa8397](https://github.com/cubicecho/server-kit/commit/baa839785769c5c71f2f019a9b45fe26ffa851e3))
+
 ## [0.28.1](https://github.com/cubicecho/server-kit/compare/v0.28.0...v0.28.1) (2026-12-07)
 
 
