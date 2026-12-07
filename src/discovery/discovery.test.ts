@@ -6,7 +6,7 @@ import express from 'express';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AuthMode } from '../auth-mode/mode.ts';
 import { recordingLogger } from '../log/recorder.fixture.ts';
-import { type Announcement, createLanAdvertiser, discoveryNames, graphqlEndpoint } from './index.ts';
+import { type Announcement, createLanAdvertiser, discoveryNames, graphqlEndpoint, type ProviderDoor } from './index.ts';
 
 const names = discoveryNames({ app: 'shop', title: 'Shop', host: 'NAS Box' });
 
@@ -136,9 +136,18 @@ describe('createLanAdvertiser', () => {
    * @param state - The switch and the MCP path, which a test changes.
    * @param state.on - Whether announcing is wanted.
    * @param state.mcpPath - Where the MCP door is, if there is one.
+   * @param state.mcpRequiredHeaders - The header names the MCP door needs.
+   * @param state.provider - The OpenAI-compatible endpoint, if there is one.
+   * @param state.authMode - The server's auth mode.
    * @returns The advertiser, what was started, and each stop.
    */
-  function recorded(state: { on: boolean; mcpPath?: string; mcpRequiredHeaders?: string[]; authMode?: AuthMode }) {
+  function recorded(state: {
+    on: boolean;
+    mcpPath?: string;
+    mcpRequiredHeaders?: string[];
+    provider?: ProviderDoor;
+    authMode?: AuthMode;
+  }) {
     const started: string[] = [];
     const announced: Announcement[] = [];
     const stop = vi.fn(async () => undefined);
@@ -155,10 +164,11 @@ describe('createLanAdvertiser', () => {
         port: 4000,
         mcpPath: state.mcpPath,
         mcpRequiredHeaders: state.mcpRequiredHeaders,
+        provider: state.provider,
         authMode: state.authMode,
       }),
       log,
-      announce: { graphql: record('graphql'), mcp: record('mcp') },
+      announce: { graphql: record('graphql'), mcp: record('mcp'), provider: record('provider') },
     });
     return { advertiser, started, announced, stop, log };
   }
@@ -210,6 +220,34 @@ describe('createLanAdvertiser', () => {
         fields: { service: 'GraphQL', error: expect.objectContaining({ name: 'Error', message: 'socket closed' }) },
       },
     ]);
+  });
+
+  it('announces an OpenAI-compatible endpoint under the same name and port', async () => {
+    const provider: ProviderDoor = { path: '/v1', kind: 'agents', requiredHeaders: ['Authorization'], apis: ['x'] };
+    const { advertiser, started, announced, stop, log } = recorded({ on: true, provider });
+    await advertiser.sync();
+    expect(started.sort()).toEqual(['graphql Shop on NAS Box:4000/graphql', 'provider Shop on NAS Box:4000/v1']);
+    expect(announced.find((one) => one.path === '/v1')).toMatchObject({
+      kind: 'agents',
+      apis: ['x'],
+      requiredHeaders: ['Authorization'],
+    });
+    expect(log.lines.map(({ level, fields }) => `${level} ${fields?.service}`).sort()).toEqual([
+      'info GraphQL',
+      'info Provider',
+    ]);
+    await advertiser.close();
+    expect(stop).toHaveBeenCalledTimes(2);
+  });
+
+  it('names no provider headers in the off auth mode', async () => {
+    const { advertiser, announced } = recorded({
+      on: true,
+      provider: { kind: 'models', requiredHeaders: ['Authorization'] },
+      authMode: AuthMode.Off,
+    });
+    await advertiser.sync();
+    expect(announced.map((one) => one.requiredHeaders)).toEqual([undefined, undefined]);
   });
 
   it('names no headers in the off auth mode', async () => {
@@ -322,5 +360,69 @@ describe('createLanAdvertiser through mcp-discovery', () => {
     );
     await advertiser.close();
     vi.doUnmock('@cubicecho/mcp-discovery/mdns');
+  });
+});
+
+describe('createLanAdvertiser without provider-discovery', () => {
+  it('logs how to install it and still announces GraphQL', async () => {
+    vi.resetModules();
+    vi.doMock('@cubicecho/provider-discovery/mdns', () => {
+      throw new Error('Cannot find package');
+    });
+    const { createLanAdvertiser: fresh } = await import('./advertiser.ts');
+    const log = recordingLogger();
+    const graphql = vi.fn(async () => ({ stop: async () => undefined }) as never);
+    const advertiser = fresh({
+      isWanted: () => true,
+      options: () => ({ name: 'Shop on nas', port: 4000, provider: { kind: 'models' } }),
+      log,
+      announce: { graphql },
+    });
+    await advertiser.sync();
+    expect(graphql).toHaveBeenCalledOnce();
+    const warnings = log.lines.filter(({ level }) => level === 'warn');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({
+      message: 'Provider: LAN discovery: could not advertise',
+      fields: { service: 'Provider' },
+    });
+    expect(warnings[0]?.fields?.error).toMatchObject({
+      message: expect.stringContaining('npm install @cubicecho/provider-discovery'),
+    });
+    vi.doUnmock('@cubicecho/provider-discovery/mdns');
+  });
+});
+
+describe('createLanAdvertiser through provider-discovery', () => {
+  it('hands provider-discovery the path, TLS, kind, API styles and header names', async () => {
+    vi.resetModules();
+    const advertise = vi.fn(async () => ({ stop: async () => undefined }));
+    vi.doMock('@cubicecho/provider-discovery/mdns', () => ({ advertise }));
+    const { createLanAdvertiser: fresh } = await import('./advertiser.ts');
+    const advertiser = fresh({
+      isWanted: () => true,
+      options: () => ({
+        name: 'Models on nas',
+        port: 4000,
+        provider: { path: '/v1', kind: 'models', requiredHeaders: ['Authorization'], apis: ['openai-chat'] },
+        tls: true,
+      }),
+      log: recordingLogger(),
+      announce: { graphql: async () => ({ stop: async () => undefined }) as never },
+    });
+    await advertiser.sync();
+    expect(advertise).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Models on nas',
+        port: 4000,
+        path: '/v1',
+        tls: true,
+        kind: 'models',
+        apis: ['openai-chat'],
+        requiredHeaders: ['Authorization'],
+      }),
+    );
+    await advertiser.close();
+    vi.doUnmock('@cubicecho/provider-discovery/mdns');
   });
 });

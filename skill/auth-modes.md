@@ -129,7 +129,7 @@ export const pairing = createPairingWindow({
 ## Discovery and health
 
 - **`graphqlEndpoint(names, { auth, authMode })`**: in `off` the services entry lists no headers and says `auth: "none"`.
-- **`createLanAdvertiser`'s `options()` takes `authMode`**: in `off` the `_mcp._tcp` record names no required headers. Neither TXT layout (mcp-discovery's v2, graphql-mdns-discovery's v1) has a key for the mode itself, so a LAN client learns `auth: none` from the services document, or by connecting. Adding a TXT key is a change to those libraries.
+- **`createLanAdvertiser`'s `options()` takes `authMode`**: in `off` the `_mcp._tcp` and `_llm._tcp` records name no required headers. No TXT layout (mcp-discovery's v2, graphql-mdns-discovery's v1, provider-discovery's) has a key for the mode itself, so a LAN client learns `auth: none` from the services document, or by connecting. Adding a TXT key is a change to those libraries.
 - **`graphqlEndpoint(names, { pairPath })`** says where the pairing page is, so Heautou can find it; not in `off`. The LAN announcement carries it once graphql-mdns-discovery has a TXT key for it (cubicecho/graphql-mdns-discovery#9).
 - **`/healthz` reports the mode**: `checkHealth(db, version, log, authMode)` adds `authMode` (boot.md).
 
