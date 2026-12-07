@@ -8,6 +8,12 @@ on:
     types:
       - completed
 
+# One release at a time, and never cancelled: a run stopped part way can leave
+# a tag or a release commit with no package published behind it.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
