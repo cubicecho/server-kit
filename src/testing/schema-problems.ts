@@ -6,7 +6,10 @@ const UUID_V7_DEFAULT = 'uuidv7()';
 /** The fewest columns a join table's key can have: one for each end. */
 const JOIN_KEY_COLUMNS = 2;
 
-/** Tables the id rule does not apply to. Each key is a SQL table name, and each value the reason. */
+/**
+ * Tables the id rule does not apply to. Each key is a table's SQL name, with its schema in front for one outside the
+ * default schema (`legacy.users`), and each value the reason.
+ */
 export interface SchemaExceptions {
   /** Derived data: written by code or triggers from other tables, never referenced, and not in the GraphQL schema. */
   derived?: Readonly<Record<string, string>>;
@@ -18,13 +21,27 @@ type TableConfig = ReturnType<typeof getTableConfig>;
 type Column = TableConfig['columns'][number];
 
 const dialect = new PgDialect();
+/** The schema a table is in when Drizzle names none. */
+const DEFAULT_SCHEMA = 'public';
+
+/**
+ * Names a table as the checks key it: its SQL name, behind its schema when that is not the default.
+ *
+ * @param config - The table.
+ * @returns `users` for a table in the default schema, `legacy.users` for one in `pgSchema('legacy')`.
+ */
+function tableName({ schema, name }: Pick<TableConfig, 'schema' | 'name'>): string {
+  const isDefault = schema === undefined || schema === DEFAULT_SCHEMA;
+  return isDefault ? name : `${schema}.${name}`;
+}
 
 /**
  * Finds what breaks the table conventions.
  *
  * @param schema - A module of Drizzle tables. Its other exports are ignored.
  * @param [exceptions] - Tables the id rule does not apply to.
- * @returns Each table's problems by SQL name, empty when it has none, and those of the exceptions under `exceptions`.
+ * @returns Each table's problems by SQL name, with its schema in front outside the default one (`legacy.users`),
+ *   empty when it has none, and those of the exceptions under `exceptions`.
  */
 export function schemaProblems(
   schema: Record<string, unknown>,
@@ -34,9 +51,9 @@ export function schemaProblems(
   const excused = new Set([...Object.keys(derived), ...Object.keys(legacyIds)]);
   const tables = new Map(
     configs.map((config) => {
-      const needsId = isJoinTable(config) === false && excused.has(config.name) === false;
+      const needsId = isJoinTable(config) === false && excused.has(tableName(config)) === false;
       const problems = [...(needsId ? idProblems(config) : []), ...timeZoneProblems(config), ...indexProblems(config)];
-      return [config.name, problems];
+      return [tableName(config), problems];
     }),
   );
   return { tables, exceptions: exceptionProblems(configs, derived, legacyIds) };
@@ -160,9 +177,11 @@ function exceptionProblems(
   derived: Readonly<Record<string, string>>,
   legacyIds: Readonly<Record<string, string>>,
 ): string[] {
-  const byName = new Map(configs.map((config) => [config.name, config]));
+  const byName = new Map(configs.map((config) => [tableName(config), config]));
   const referenced = new Set(
-    configs.flatMap((config) => config.foreignKeys.map((key) => getTableConfig(key.reference().foreignTable).name)),
+    configs.flatMap((config) =>
+      config.foreignKeys.map((key) => tableName(getTableConfig(key.reference().foreignTable))),
+    ),
   );
   const derivedProblems = Object.keys(derived).flatMap((name) => {
     const config = byName.get(name);
