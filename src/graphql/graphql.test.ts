@@ -249,6 +249,18 @@ describe('useOperationLimits, over HTTP on Yoga 6', () => {
     expect(() => parseWithinLimits('{ a', { maxTokens: 4 })).toThrow(/Syntax Error/);
   });
 
+  it("holds the token limit at the parse, for a door that takes Yoga's parse through getEnveloped", () => {
+    const query = `{ ${'__typename '.repeat(maxTokens)}}`;
+    const { parse: parseEnveloped } = serve().getEnveloped({ params: { query } });
+    expect(() => parseEnveloped(query)).toThrow(
+      expect.objectContaining({
+        message: `A query may have at most ${maxTokens} tokens.`,
+        extensions: expect.objectContaining({ code: ErrorCode.QueryTooComplex }),
+      }),
+    );
+    expect(parseEnveloped('{ __typename }').definitions).toHaveLength(1);
+  });
+
   it('refuses a subscription that is too deep, and starts nothing', async () => {
     const query = `subscription { node { ${nested(maxDepth + 1)} } }`;
     const { text } = await send(query, { accept: 'text/event-stream' });

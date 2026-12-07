@@ -250,7 +250,8 @@ export function assertWithinLimits(operation: Operation, overrides: Partial<Oper
 
 /**
  * The Yoga plugin that holds every operation, subscriptions included, to the limits before it runs. The token limit
- * is held before the document is parsed, and the others once it has been validated.
+ * is held before the document is parsed, and the others once it has been validated. The token limit is held again at
+ * the parse, for a door that never hands Yoga params, such as graphql-ws through `yoga.getEnveloped()`.
  *
  * @param [overrides] - Bounds that replace the defaults.
  * @returns The plugin, for `createYoga({ plugins })`.
@@ -273,6 +274,9 @@ export function useOperationLimits(overrides: Partial<OperationLimitSettings> = 
       if (typeof params.query === 'string') {
         assertFewTokens(params.query, maxTokens);
       }
+    },
+    onParse: ({ params }) => {
+      assertFewTokens(params.source, maxTokens);
     },
     onExecute: check,
     onSubscribe: check,
