@@ -1,3 +1,5 @@
+// Peer-free: node:net and node:os only, so /db takes on none of /auth-mode's peers.
+import { isPrivateAddress } from '../auth-mode/address.ts';
 import { type ConnectionString, isSocket, readConnectionString } from './driver.ts';
 
 /**
@@ -16,18 +18,6 @@ const PRIVATE_SUFFIXES = [
   '.private',
 ];
 
-/**
- * IPv4 blocks that never route off a private network, by first octet and the
- * span of second octets: loopback, the three RFC 1918 ranges, then link-local.
- */
-const PRIVATE_IPV4: readonly { first: number; low: number; high: number }[] = [
-  { first: 127, low: 0, high: 255 },
-  { first: 10, low: 0, high: 255 },
-  { first: 172, low: 16, high: 31 },
-  { first: 192, low: 168, high: 168 },
-  { first: 169, low: 254, high: 254 },
-];
-
 /** The query parameters postgres-js takes a TLS choice from: `sslmode` is read as `ssl`. */
 const SSL_PARAMETERS: readonly string[] = ['sslmode', 'ssl'];
 
@@ -41,7 +31,9 @@ const OPPORTUNISTIC_SSL: ReadonlySet<unknown> = new Set(['prefer', 'allow', 'dis
  * and a box on the LAN are both names nothing outside can reach.
  *
  * @param hostname - The host from a URL, lowercased and without IPv6 brackets.
- * @returns true for localhost, a dotless name, a private-use suffix or a private address.
+ * @returns true for localhost, a dotless name, a private-use suffix or a private address, as `isPrivateAddress`
+ *   reads it: an IPv4 address carried in IPv6 (`::ffff:127.0.0.1`, or `::ffff:7f00:1` as a URL writes it) counts as
+ *   the address it carries.
  */
 export function isPrivateHost(hostname: string): boolean {
   if (hostname === 'localhost' || hostname.endsWith('.localhost')) {
@@ -57,17 +49,9 @@ export function isPrivateHost(hostname: string): boolean {
   if (PRIVATE_SUFFIXES.some((suffix) => hostname.endsWith(suffix))) {
     return true;
   }
-
-  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(hostname);
-  if (ipv4) {
-    const [firstOctet, secondOctet] = ipv4.slice(1).map(Number);
-    return PRIVATE_IPV4.some(
-      (range) => range.first === firstOctet && secondOctet >= range.low && secondOctet <= range.high,
-    );
-  }
-
-  // Loopback, unique-local fc00::/7, then link-local fe80::/10. Only an address has a colon: fd.example.com is a name.
-  return hostname.includes(':') && /^(::1$|f[cd]|fe[89ab])/.test(hostname);
+  // The ranges are the auth modes' own, so a host and a client address are judged alike. A name that is none of the
+  // above is not an address, and is public.
+  return isPrivateAddress(hostname);
 }
 
 /**

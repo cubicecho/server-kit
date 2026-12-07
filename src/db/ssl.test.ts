@@ -80,6 +80,20 @@ describe('requiresSsl', () => {
     expect(isPrivateHost(hostname)).toBe(true);
   });
 
+  it.each(['::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:10.0.0.5', '::ffff:192.168.1.10'])(
+    'reads an IPv4 address carried in IPv6, as a URL writes it or not: %s',
+    (hostname) => {
+      expect(isPrivateHost(hostname)).toBe(true);
+    },
+  );
+
+  it.each(['::ffff:8.8.8.8', '::ffff:808:808', '::ffff:203.0.113.9'])(
+    'knows a public mapped address: %s',
+    (hostname) => {
+      expect(isPrivateHost(hostname)).toBe(false);
+    },
+  );
+
   it('forces TLS when any one of several hosts is not private', () => {
     expect(requiresSsl('postgres://u:p@db1.example.com:5432,db2.example.com:5432/app')).toBe(true);
     expect(requiresSsl('postgres://u:p@db.example.com,db.lan/app')).toBe(true);
