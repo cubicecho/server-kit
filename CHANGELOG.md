@@ -1,3 +1,22 @@
+# [0.28.0](https://github.com/cubicecho/server-kit/compare/v0.27.1...v0.28.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **auth-mode:** count only the app's own session cookie as a credential ([52224f8](https://github.com/cubicecho/server-kit/commit/52224f808ef0bc82533c2f026d1ca768a59e14ff))
+* **auth-mode:** refuse off when the server URL is public ([92e83d3](https://github.com/cubicecho/server-kit/commit/92e83d35fbb8ccc8f2b90ec80793a4e3f34afc7a))
+* **db:** create the database the driver connects to ([538f679](https://github.com/cubicecho/server-kit/commit/538f6790465292c74845d1e6c32ba6e84f2dd99a))
+* **db:** read sslmode from the parsed query, and honour ssl too ([ea31544](https://github.com/cubicecho/server-kit/commit/ea315444f20ac3ab2c33d465baa48175263bd8d7))
+* **discovery:** refuse a pairPath a URL parser would rewrite ([9653a51](https://github.com/cubicecho/server-kit/commit/9653a5192568d36b3c7c4f8bb4a243dc22090135))
+* **http:** run every shutdown step when one fails ([fc3a60b](https://github.com/cubicecho/server-kit/commit/fc3a60b6d6ed5af462d6e85090cd42bad714f597))
+* **lock:** log an onLost that throws instead of crashing the process ([99e9f12](https://github.com/cubicecho/server-kit/commit/99e9f12230003e43240f5c290facf66bb2c2454d))
+* **testing:** report a missing compose file instead of throwing ([c551dea](https://github.com/cubicecho/server-kit/commit/c551dea02954fbcf95d6949e55d33c3f561ac238))
+
+
+### Features
+
+* **testing:** let a service with no development compose file opt out ([6ae3842](https://github.com/cubicecho/server-kit/commit/6ae384284b3b25057e0db4eb336d7368b8ad9b6f))
+
 ## [0.27.1](https://github.com/cubicecho/server-kit/compare/v0.27.0...v0.27.1) (2026-12-07)
 
 

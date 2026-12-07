@@ -43,7 +43,7 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 
 | Package | Version |
 |---|---|
-| `@cubicecho/server-kit` | ^0.27 |
+| `@cubicecho/server-kit` | ^0.28 |
 | Node | 26 |
 | Postgres | 18 or later |
 | `@electric-sql/pglite` (tests) | ^0.5 |
