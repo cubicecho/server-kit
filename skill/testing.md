@@ -38,7 +38,7 @@ checkPostgresVersion({ root: resolve(import.meta.dirname, '../../../..') });
 - **Compose and CI are one major, 18 or later. PGlite may be ahead, with a warning, and never behind.** A new major can arrive in PGlite first without turning every repo red.
 - It fails when CI has no Postgres job at all: the job is required (the `cubicecho-backend` skill's deploy.md).
 - The root is four levels up in an app (`server/src/__tests__/db/`); two in a service (`tests/db/`).
-- `deployed` and `development` name compose files that are called something else; a missing one fails the test and says which option to set. `testedMajor` goes with the one passed to `prepareDatabase`.
+- `deployed` and `development` name compose files that are called something else; a missing one fails the test and says which option to set. A service with no development compose file passes `development: false`. `testedMajor` goes with the one passed to `prepareDatabase`.
 - CI is every `.yml` or `.yaml` file directly in `.github/workflows`; anything else there is ignored.
 - A program that is only a local bin has no compose file or deployed major, so it has no version test.
 

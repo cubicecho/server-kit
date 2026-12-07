@@ -60,12 +60,18 @@ describe('postgresProblems', () => {
     const root = repo('postgres:18');
     rmSync(join(root, 'docker-compose.dev.yml'));
     expect(postgresProblems({ root }, 18).problems).toEqual([
-      'docker-compose.dev.yml is missing: name the development compose file with `development`',
+      'docker-compose.dev.yml is missing: name the development compose file with `development`, or pass `development: false`',
     ]);
     rmSync(join(root, 'docker-compose.yml'));
     expect(postgresProblems({ root }, 18).problems).toEqual([
       'docker-compose.yml is missing: name the deployed compose file with `deployed`',
     ]);
+  });
+
+  it('skips development for a service that has no development compose file', () => {
+    const root = repo('postgres:18');
+    rmSync(join(root, 'docker-compose.dev.yml'));
+    expect(postgresProblems({ root, development: false }, 18).problems).toEqual([]);
   });
 
   it('reads only the YAML files in the workflows folder, and reports a missing one as no CI', () => {

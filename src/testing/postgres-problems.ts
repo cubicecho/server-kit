@@ -19,11 +19,11 @@ export interface PostgresFiles {
    */
   deployed?: string;
   /**
-   * The compose file development runs.
+   * The compose file development runs, or `false` for a service that has none.
    *
    * @defaultValue `docker-compose.dev.yml`
    */
-  development?: string;
+  development?: string | false;
   /**
    * The newest major the app is tested on, as passed to `prepareDatabase`.
    *
@@ -65,10 +65,7 @@ export function postgresProblems(
   if (major === undefined) {
     return { problems: [`${deployed} names no Postgres image`], warnings: [] };
   }
-  const developmentPath = join(root, development);
-  const developmentProblems = existsSync(developmentPath)
-    ? disagreement(development, postgresMajors(developmentPath), major)
-    : [`${development} is missing: name the development compose file with \`development\``];
+  const developmentProblems = development === false ? [] : developmentDisagreement(root, development, major);
   const problems = [
     ...(major < MIN_POSTGRES_MAJOR ? [`${deployed} runs ${major}, and ${MIN_POSTGRES_MAJOR} is the minimum`] : []),
     ...(major === testedMajor ? [] : [`${deployed} runs ${major}, and boot says ${testedMajor} is tested`]),
@@ -82,6 +79,24 @@ export function postgresProblems(
     ? [`the tests run on Postgres ${tested}, and ${major} is deployed: a newer feature passes here and fails there`]
     : [];
   return { problems, warnings };
+}
+
+/**
+ * Compares the development compose file with what is deployed.
+ *
+ * @param root - The repository's root.
+ * @param development - The file, under the root.
+ * @param deployed - The major that is deployed.
+ * @returns What is wrong: the file missing, no Postgres in it, or another major.
+ */
+function developmentDisagreement(root: string, development: string, deployed: number): string[] {
+  const path = join(root, development);
+  if (existsSync(path) === false) {
+    return [
+      `${development} is missing: name the development compose file with \`development\`, or pass \`development: false\``,
+    ];
+  }
+  return disagreement(development, postgresMajors(path), deployed);
 }
 
 /**
