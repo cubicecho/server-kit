@@ -1,4 +1,4 @@
-import { hostnameOf } from '../settings.ts';
+import { type ConnectionString, readConnectionString } from './driver.ts';
 
 /**
  * Domain suffixes reserved for, or conventionally used on, private networks.
@@ -44,8 +44,9 @@ export function isPrivateHost(hostname: string): boolean {
   if (hostname === 'localhost' || hostname.endsWith('.localhost')) {
     return true;
   }
-  // A name with no dots is a container or LAN hostname, not a public address.
-  if (hostname.includes('.') === false && hostname.includes(':') === false) {
+  // A name with no dots is a container or LAN hostname, not a public address. Only a name: what is left of an address
+  // the driver cut short, such as 3.4's `[` from `[::1]`, is not one.
+  if (/^[a-z0-9_-]+$/.test(hostname)) {
     return true;
   }
   // Nor is a name under a private-use suffix: the router or mDNS resolves it,
@@ -67,26 +68,52 @@ export function isPrivateHost(hostname: string): boolean {
 }
 
 /**
- * Whether to insist on TLS for a connection string.
+ * Whether a host the driver connects to is a unix socket: postgres-js reads a host with a slash as its directory.
  *
- * Read from the parsed hostname, never the raw string: a URL carrying
- * credentials puts the userinfo where a prefix match looks for the host. A
- * private host speaks no TLS by default, and demanding it breaks the connection.
+ * @param host - One of the driver's hosts.
+ * @returns true for a socket directory.
+ */
+function isSocket(host: string): boolean {
+  return host.includes('/');
+}
+
+/**
+ * Reads a connection string for {@link requiresSsl}, which answers rather than throws.
  *
  * @param url - The connection string.
- * @returns false for a private host, and when the URL's query sets its own `sslmode` or `ssl`.
+ * @returns What the driver makes of it, or null when it cannot read it.
+ */
+function readOrNull(url: string): ConnectionString | null {
+  try {
+    return readConnectionString(url);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether to insist on TLS for a connection string.
+ *
+ * Read from what the installed postgres-js makes of it, never the raw string or a `URL`: a URL carrying credentials
+ * puts the userinfo where a prefix match looks for the host, and the driver connects to hosts a `URL` cannot see, in
+ * a list (`h1,h2`) or the query (`?host=`). A private host speaks no TLS by default, and demanding it breaks the
+ * connection.
+ *
+ * @param url - The connection string.
+ * @returns true when any host the driver tries is neither private nor a unix socket, and when the driver cannot read
+ *   the string. false when every host is private, and when the query sets its own non-empty `sslmode` or `ssl`.
  */
 export function requiresSsl(url: string): boolean {
-  const hostname = hostnameOf(url);
-  if (hostname === null) {
-    return false;
+  const connection = readOrNull(url);
+  // Fails closed: the driver cannot connect with a string it cannot read, and forcing TLS changes nothing about that.
+  if (connection === null) {
+    return true;
   }
-  // An explicit choice is the operator's; postgres-js reads both keys, exactly as written, from the query. The parsed
-  // query, never the raw string, whose password may hold `&sslmode=`.
-  const { searchParams } = new URL(url);
-  const statesSsl = SSL_PARAMETERS.some((name) => searchParams.has(name));
+  const { options, query } = connection;
+  // An explicit choice is the operator's. postgres-js reads both keys exactly as written, and ignores an empty one.
+  const statesSsl = SSL_PARAMETERS.some((name) => (query.get(name) ?? '') !== '');
   if (statesSsl) {
     return false;
   }
-  return isPrivateHost(hostname) === false;
+  return options.host.some((host) => isSocket(host) === false && isPrivateHost(host.toLowerCase()) === false);
 }

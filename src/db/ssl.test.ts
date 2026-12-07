@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { IS_DRIVER_3 } from './driver.fixture.ts';
 import { isPrivateHost, requiresSsl } from './ssl.ts';
 
 /**
@@ -34,7 +35,6 @@ describe('requiresSsl', () => {
   it('does not force TLS on loopback', () => {
     expect(requiresSsl('postgres://ethos:ethos@localhost:5438/ethos')).toBe(false);
     expect(requiresSsl('postgres://ethos:ethos@127.0.0.1:5438/ethos')).toBe(false);
-    expect(requiresSsl('postgres://ethos:ethos@[::1]:5438/ethos')).toBe(false);
   });
 
   it('does not force TLS on a compose service name', () => {
@@ -45,6 +45,11 @@ describe('requiresSsl', () => {
     expect(requiresSsl('postgres://ethos:ethos@10.0.0.5:5438/ethos')).toBe(false);
     expect(requiresSsl('postgres://ethos:ethos@172.16.4.2:5438/ethos')).toBe(false);
     expect(requiresSsl('postgres://ethos:ethos@192.168.1.10:5438/ethos')).toBe(false);
+  });
+
+  // 3.4 cuts a bracketed host at its first colon, so it reaches no IPv6 literal, and TLS is forced on what it is left with.
+  it.skipIf(IS_DRIVER_3)('does not force TLS on a private IPv6 address', () => {
+    expect(requiresSsl('postgres://ethos:ethos@[::1]:5438/ethos')).toBe(false);
     expect(requiresSsl('postgres://ethos:ethos@[fd00::1]:5438/ethos')).toBe(false);
   });
 
@@ -75,7 +80,29 @@ describe('requiresSsl', () => {
     expect(isPrivateHost(hostname)).toBe(true);
   });
 
-  it('says no rather than throwing on a string that is not a URL', () => {
-    expect(requiresSsl('not a url')).toBe(false);
+  it('forces TLS when any one of several hosts is not private', () => {
+    expect(requiresSsl('postgres://u:p@db1.example.com:5432,db2.example.com:5432/app')).toBe(true);
+    expect(requiresSsl('postgres://u:p@db.example.com,db.lan/app')).toBe(true);
+    expect(requiresSsl('postgres://u:p@db.lan:5432,10.0.0.5:5433/app')).toBe(false);
+  });
+
+  it.skipIf(IS_DRIVER_3)('reads the host the driver takes from the query, not the one before it', () => {
+    expect(requiresSsl('postgres://u:p@localhost/app?host=db.example.com')).toBe(true);
+    expect(requiresSsl('postgres:///app?host=db.example.com')).toBe(true);
+  });
+
+  it.skipIf(IS_DRIVER_3)('does not force TLS on a unix socket', () => {
+    expect(requiresSsl('postgres://u:p@/app?host=/var/run/postgresql')).toBe(false);
+    expect(requiresSsl('postgres:///app?host=/var/run/postgresql')).toBe(false);
+  });
+
+  it('forces TLS when sslmode or ssl is there but empty, which the driver ignores', () => {
+    expect(requiresSsl('postgres://u:p@db.example.com/app?sslmode=')).toBe(true);
+    expect(requiresSsl('postgres://u:p@db.example.com/app?ssl=')).toBe(true);
+  });
+
+  it('forces TLS on a connection string the driver cannot read', () => {
+    expect(requiresSsl('postgres://u:p@db.lan/app?target_session_attrs=bogus')).toBe(true);
+    expect(requiresSsl('not a url')).toBe(true);
   });
 });
