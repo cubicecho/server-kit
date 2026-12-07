@@ -46,13 +46,18 @@ function decodedPathname(url: string | undefined): string | null {
 }
 
 /**
- * Whether a path names a file.
+ * Whether a path names a file. `throwIfNoEntry` covers only a missing entry: a name too long, a loop of links or a
+ * directory it may not search still throw, and a request can name any of them.
  *
  * @param path - The path.
- * @returns false for a directory, and for nothing.
+ * @returns false for a directory, for nothing, and for a path the file system cannot look up.
  */
 function isFileAt(path: string): boolean {
-  return statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+  } catch {
+    return false;
+  }
 }
 
 /** Where the static handler's one line goes. */
