@@ -17,7 +17,7 @@ How a server offers `secure`, `trusted` and `off` with `/auth-mode`, read from i
 
 - **`secure` is today's behaviour.** Nothing changes for a server that sets nothing.
 - **A multi-user server offers only `secure`** (ravocal): `offered: [AuthMode.Secure]`, and any other value refuses to boot.
-- **`trusted` opens a pairing window**: for 10 minutes after boot, while no provider is paired, anyone on a private address may pair one (see [The pairing window](#the-pairing-window)).
+- **`trusted` opens a pairing window**: for 10 minutes after boot, while no provider is paired and there is no account, anyone on a private address may pair one (see [The pairing window](#the-pairing-window)).
 
 ## Reading the mode
 
@@ -107,11 +107,14 @@ export const pairing = createPairingWindow({
   authMode,
   startedAt: new Date(),
   isPaired: () => hasOidcProvider(db), // the app's own: any provider, paired or from the environment
+  hasAccounts: () => hasUsers(db), // auth/admin.ts
 });
 ```
 
 - **It is how Heautou connects an app found on the LAN** (cubicecho/heautou#47): Heautou opens the app's pairing page (sso.md, "The app's pages"), and in `trusted` a person on the LAN confirms there without the app's admin, like Heautou's own first-admin setup.
-- **Only in `trusted`, only from a private address, only before the first pairing.** The window shuts at `PAIRING_DEFAULTS.openMinutes` (10) after boot, and at the first pairing for good: unpairing doesn't open it again, so changing a paired provider always needs the admin. In `secure` it admits nobody; in `off` there is nothing to pair.
+- **Only in `trusted`, only from a private address, only before the first pairing and the first account.** The window shuts at `PAIRING_DEFAULTS.openMinutes` (10) after boot, and at the first pairing or the first account for good: unpairing doesn't open it again, so changing a paired provider always needs the admin. In `secure` it admits nobody; in `off` there is nothing to pair.
+- **`hasAccounts` is required**, because accounts are linked to a provider by email address: a stranger who paired their own provider on an instance with accounts would sign in as the admin. The window asks it, so `canPair` can't let that through whatever order it asks in.
+- **One caller at a time.** A caller it admits holds the window until their `as` settles, and anyone else is refused meanwhile, so two people on the LAN can't pair two providers at once. A second caller who sees `canPair` false while someone else pairs can ask again once that call is done.
 - **`isPaired` counts every provider**, from the environment too: a server with `OIDC_ISSUER` set has its provider already.
 - **The caller's address rides with `as`**, because better-auth asks `canPair` with a user and nothing else: `pairing.as(ctx.ip, () => gate.as(code, () => ctx.auth.api.pairOidcProvider(…)))`, and `canPair` asks `pairing.isAdmitted()` (sso.md, "Who may pair"). `ctx.ip` is `req.ip`, so set `trust proxy` behind a proxy (Guards).
 

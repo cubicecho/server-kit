@@ -288,7 +288,7 @@ describe('assertWithinLimits', () => {
         '{ node { ...F ... on Node { id } } } fragment F on Node { id }',
       ],
       ['counts nothing under __schema', '{ __schema { types { fields { type { name } } } } }'],
-      ['counts no alias of __typename', '{ a: __typename b: __typename __typename: id c: node { id } }'],
+      ['counts no alias of __typename', '{ a: __typename b: __typename c: node { id } }'],
       ['counts aliases up to the limit', '{ a: node { id } b: node { id } }'],
     ])('lets one through that %s', (_name, query) => {
       expect(check(query)).not.toThrow();
@@ -298,6 +298,11 @@ describe('assertWithinLimits', () => {
       ['too deep', '{ node { child { id } } }', /nest at most 2 levels/],
       ['too deep through a fragment', '{ node { ...F } } fragment F on Node { child { id } }', /nest at most 2/],
       ['too aliased', '{ a: node { id } b: node { id } c: node { id } }', /at most 2 aliases/],
+      [
+        'too aliased by a field aliased __typename',
+        '{ __typename: node { id } x: node { id } y: node { id } }',
+        /at most 2 aliases/,
+      ],
       [
         'too aliased by a fragment spread again',
         '{ node { ...F } x: node { ...F } } fragment F on Node { a: id }',

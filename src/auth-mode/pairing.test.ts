@@ -6,13 +6,13 @@ const STARTED_AT = new Date('2026-12-06T12:00:00Z');
 const LAN = '192.168.1.20';
 
 /**
- * A window with a clock and a paired switch the test moves.
+ * A window with a clock, a paired switch and an accounts switch the test moves.
  *
  * @param authMode - The server's mode.
- * @returns The window, the clock in minutes after boot, and the switch.
+ * @returns The window, the clock in minutes after boot, and the switches.
  */
 function windowFor(authMode: AuthMode) {
-  const state = { minutes: 0, paired: false, asked: 0 };
+  const state = { minutes: 0, paired: false, accounts: false, asked: 0 };
   const window = createPairingWindow(
     {
       authMode,
@@ -20,6 +20,10 @@ function windowFor(authMode: AuthMode) {
       isPaired: async () => {
         state.asked += 1;
         return state.paired;
+      },
+      hasAccounts: async () => {
+        state.asked += 1;
+        return state.accounts;
       },
     },
     {},
@@ -75,9 +79,63 @@ describe('createPairingWindow', () => {
     expect(state.asked).toBe(1);
   });
 
+  it('admits nobody once there is an account, though nothing is paired', async () => {
+    const { admits, state } = windowFor(AuthMode.Trusted);
+    state.accounts = true;
+    expect(await admits(LAN)).toBe(false);
+    expect(await admits('127.0.0.1')).toBe(false);
+  });
+
+  it('shuts for good at the first account', async () => {
+    const { admits, state } = windowFor(AuthMode.Trusted);
+    expect(await admits(LAN)).toBe(true);
+    state.accounts = true;
+    expect(await admits(LAN)).toBe(false);
+    state.accounts = false;
+    expect(await admits(LAN)).toBe(false);
+  });
+
+  it('admits one caller at a time, so two at once cannot both pair', async () => {
+    const { window, state } = windowFor(AuthMode.Trusted);
+    let finishPairing = () => {};
+    const paired = new Promise<void>((resolve) => {
+      finishPairing = resolve;
+    });
+    const pair = (ip: string) =>
+      window.as(ip, async () => {
+        const isAdmitted = await window.isAdmitted();
+        if (isAdmitted) {
+          await paired;
+          state.paired = true;
+        }
+        return isAdmitted;
+      });
+    const both = Promise.all([pair(LAN), pair('192.168.1.21')]);
+    finishPairing();
+    expect(await both).toEqual([true, false]);
+    expect(await window.as(LAN, () => window.isAdmitted())).toBe(false);
+  });
+
+  it('lets the next caller in when the one admitted finishes without pairing', async () => {
+    const { window, admits } = windowFor(AuthMode.Trusted);
+    await expect(
+      window.as(LAN, async () => {
+        expect(await window.isAdmitted()).toBe(true);
+        expect(await window.isAdmitted()).toBe(true);
+        throw new Error('The provider refused');
+      }),
+    ).rejects.toThrow('The provider refused');
+    expect(await admits('192.168.1.21')).toBe(true);
+  });
+
   it('takes a longer or shorter window', async () => {
     const window = createPairingWindow(
-      { authMode: AuthMode.Trusted, startedAt: STARTED_AT, isPaired: async () => false },
+      {
+        authMode: AuthMode.Trusted,
+        startedAt: STARTED_AT,
+        isPaired: async () => false,
+        hasAccounts: async () => false,
+      },
       { openMinutes: 2 },
     );
     expect(window.endsAt).toEqual(new Date(STARTED_AT.getTime() + 2 * MS_PER_MINUTE));
