@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -31,12 +31,16 @@ afterEach(() => {
 });
 
 describe('postgresProblems', () => {
-  it.each(['postgres:18-alpine', 'pgvector/pgvector:pg18', '"postgres:18"'])(
-    'finds nothing when all run %s',
-    (image) => {
-      expect(postgresProblems({ root: repo(image) }, 18)).toEqual({ problems: [], warnings: [] });
-    },
-  );
+  it.each([
+    'postgres:18-alpine',
+    'pgvector/pgvector:pg18',
+    '"postgres:18"',
+    'docker.io/library/postgres:18',
+    'ghcr.io/acme/postgres:18',
+    'localhost:5000/pgvector/pgvector:pg18',
+  ])('finds nothing when all run %s', (image) => {
+    expect(postgresProblems({ root: repo(image) }, 18)).toEqual({ problems: [], warnings: [] });
+  });
 
   it('finds a major that is too old', () => {
     const { problems } = postgresProblems({ root: repo('postgres:17'), testedMajor: 17 }, 17);
@@ -82,6 +86,51 @@ describe('postgresProblems', () => {
     expect(postgresProblems({ root }, 18).problems).toEqual([]);
     rmSync(join(root, '.github'), { recursive: true });
     expect(postgresProblems({ root }, 18).problems).toEqual(['CI runs no Postgres']);
+  });
+
+  it('reads an image written as a list item', () => {
+    const root = repo('postgres:18');
+    writeFileSync(join(root, '.github/workflows/ci.yml'), '      - image: postgres:17\n');
+    expect(postgresProblems({ root }, 18).problems).toEqual(['CI runs 17, and 18 is deployed']);
+  });
+
+  it('reads a workflow file that is a link, and passes over a link to nothing', () => {
+    const root = repo('postgres:18', 'postgres:18', 'node:26');
+    writeFileSync(join(root, 'shared-ci.yml'), '        image: postgres:17\n');
+    symlinkSync(join(root, 'shared-ci.yml'), join(root, '.github/workflows/linked.yml'));
+    symlinkSync(join(root, 'nowhere.yml'), join(root, '.github/workflows/dangling.yml'));
+    expect(postgresProblems({ root }, 18).problems).toEqual(['CI runs 17, and 18 is deployed']);
+  });
+
+  it('reports a compose file or workflows folder of the wrong kind instead of throwing', () => {
+    const root = repo('postgres:18');
+    rmSync(join(root, 'docker-compose.dev.yml'));
+    mkdirSync(join(root, 'docker-compose.dev.yml'));
+    expect(postgresProblems({ root }, 18).problems).toEqual([
+      'docker-compose.dev.yml is not a file: name the development compose file with `development`, or pass `development: false`',
+    ]);
+    rmSync(join(root, '.github'), { recursive: true });
+    mkdirSync(join(root, '.github'));
+    writeFileSync(join(root, '.github/workflows'), 'image: postgres:18\n');
+    expect(postgresProblems({ root, development: false }, 18).problems).toEqual(['CI runs no Postgres']);
+    const directory = repo('postgres:18');
+    rmSync(join(directory, 'docker-compose.yml'));
+    mkdirSync(join(directory, 'docker-compose.yml'));
+    expect(postgresProblems({ root: directory }, 18).problems).toEqual([
+      'docker-compose.yml is not a file: name the deployed compose file with `deployed`',
+    ]);
+  });
+
+  it('takes an absolute path for either compose file as it is', () => {
+    const root = repo('postgres:18');
+    const elsewhere = repo('postgres:17');
+    const deployed = join(elsewhere, 'docker-compose.yml');
+    const development = join(root, 'docker-compose.dev.yml');
+    expect(postgresProblems({ root, deployed, development, testedMajor: 17 }, 17).problems).toEqual([
+      `${deployed} runs 17, and 18 is the minimum`,
+      `${development} runs 18, and 17 is deployed`,
+      'CI runs 18, and 17 is deployed',
+    ]);
   });
 
   it('finds a deployed major boot does not know', () => {
