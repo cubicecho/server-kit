@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { assertInstanceName } from '@cubicecho/discovery-core/mdns';
 import { graphqlDiscoveryMiddleware } from '@cubicecho/graphql-mdns-discovery';
 import express from 'express';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AuthMode } from '../auth-mode/mode.ts';
 import { recordingLogger } from '../log/recorder.fixture.ts';
 import { type Announcement, createLanAdvertiser, discoveryNames, graphqlEndpoint, type ProviderDoor } from './index.ts';
@@ -240,6 +240,24 @@ describe('createLanAdvertiser', () => {
     expect(stop).toHaveBeenCalledTimes(2);
   });
 
+  it('announces a provider alone when graphqlPath is null', async () => {
+    const log = recordingLogger();
+    const started: string[] = [];
+    const record = (type: string) => async (announcement: Announcement) => {
+      started.push(`${type} ${announcement.path}`);
+      return { stop: async () => undefined } as never;
+    };
+    const advertiser = createLanAdvertiser({
+      isWanted: () => true,
+      options: () => ({ name: names.instance, port: 4000, graphqlPath: null, provider: { kind: 'agents' } }),
+      log,
+      announce: { graphql: record('graphql'), provider: record('provider') },
+    });
+    await advertiser.sync();
+    expect(started).toEqual(['provider undefined']);
+    expect(log.lines.map(({ fields }) => fields?.service)).toEqual(['Provider']);
+  });
+
   it('names no provider headers in the off auth mode', async () => {
     const { advertiser, announced } = recorded({
       on: true,
@@ -424,5 +442,68 @@ describe('createLanAdvertiser through provider-discovery', () => {
     );
     await advertiser.close();
     vi.doUnmock('@cubicecho/provider-discovery/mdns');
+  });
+});
+
+describe('the discovery entry without graphql-mdns-discovery', () => {
+  afterEach(() => {
+    vi.doUnmock('@cubicecho/graphql-mdns-discovery');
+    vi.doUnmock('@cubicecho/graphql-mdns-discovery/mdns');
+    vi.resetModules();
+  });
+
+  it('loads, names the server, and announces a provider alone', async () => {
+    vi.resetModules();
+    const missing = () => {
+      throw new Error('Cannot find package');
+    };
+    vi.doMock('@cubicecho/graphql-mdns-discovery', missing);
+    vi.doMock('@cubicecho/graphql-mdns-discovery/mdns', missing);
+    const entry = await import('./index.ts');
+    expect(entry.discoveryNames({ app: 'agent-router', title: 'Agent Router', host: 'nas' }).instance).toBe(
+      'Agent Router on nas',
+    );
+    const provider = vi.fn(async () => ({ stop: async () => undefined }) as never);
+    const log = recordingLogger();
+    const advertiser = entry.createLanAdvertiser({
+      isWanted: () => true,
+      options: () => ({ name: 'Agent Router on nas', port: 4000, graphqlPath: null, provider: { kind: 'agents' } }),
+      log,
+      announce: { provider },
+    });
+    await advertiser.sync();
+    expect(provider).toHaveBeenCalledOnce();
+    expect(log.lines.filter(({ level }) => level === 'warn')).toEqual([]);
+    await advertiser.close();
+  });
+
+  it('says how to install it when GraphQL is announced', async () => {
+    vi.resetModules();
+    vi.doMock('@cubicecho/graphql-mdns-discovery/mdns', () => {
+      throw new Error('Cannot find package');
+    });
+    const { createLanAdvertiser: fresh } = await import('./advertiser.ts');
+    const log = recordingLogger();
+    const advertiser = fresh({ isWanted: () => true, options: () => ({ name: 'Shop on nas', port: 4000 }), log });
+    await advertiser.sync();
+    expect(log.lines).toEqual([
+      expect.objectContaining({
+        level: 'warn',
+        message: 'GraphQL: LAN discovery: could not advertise',
+        fields: expect.objectContaining({
+          error: expect.objectContaining({
+            message: expect.stringContaining('npm install @cubicecho/graphql-mdns-discovery'),
+          }),
+        }),
+      }),
+    ]);
+  });
+});
+
+describe('the default GraphQL path', () => {
+  it("is graphql-mdns-discovery's", async () => {
+    const library = await import('@cubicecho/graphql-mdns-discovery');
+    const { DEFAULT_GRAPHQL_PATH } = await import('./paths.ts');
+    expect(DEFAULT_GRAPHQL_PATH).toBe(library.DEFAULT_GRAPHQL_PATH);
   });
 });

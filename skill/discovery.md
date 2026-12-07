@@ -23,7 +23,7 @@ Four libraries do the work, and the kit only names things the way every cubicech
 | `graphqlEndpoint(names, …)` | `/discovery` | The server's entry in its GraphQL services document |
 | `createLanAdvertiser(…)` | `/discovery` | One `sync()` and one `close()` for every announcement |
 
-**Install** `@cubicecho/graphql-mdns-discovery` and `@cubicecho/discovery-core` (^1.8) for `/discovery`, `@cubicecho/mcp-discovery` too when the server announces an MCP door, `@cubicecho/provider-discovery` when it announces a `/v1`, and `bonjour-service` when it announces or looks. A server without an MCP door never loads mcp-discovery: the advertiser imports it only when given an `mcpPath`, and provider-discovery only when given a `provider`. `bonjour-service` is loaded on the first announcement.
+**Install** `@cubicecho/discovery-core` (^1.8) for `/discovery`, `@cubicecho/graphql-mdns-discovery` when the server serves its services document or announces `_graphql._tcp`, `@cubicecho/mcp-discovery` too when the server announces an MCP door, `@cubicecho/provider-discovery` when it announces a `/v1`, and `bonjour-service` when it announces or looks. The advertiser loads each library only when it announces that type: graphql-mdns-discovery unless `graphqlPath` is `null`, mcp-discovery when given an `mcpPath`, provider-discovery when given a `provider`. `bonjour-service` is loaded on the first announcement.
 
 **One copy of discovery-core.** Every discovery library depends on it. Its errors are `instanceof`-checked across them, and its responder is one per copy: two copies are two responders, and stopping one sends a goodbye that takes the other's address records with it. `npm ls @cubicecho/discovery-core` shows one version, deduped.
 
@@ -99,7 +99,8 @@ stopOnSignals(server, {
 });
 ```
 
-- **`_graphql._tcp` always, `_mcp._tcp` with an `mcpPath`, `_llm._tcp` with a `provider`,** under one instance name and port. `graphqlPath` is `/graphql` unless given.
+- **`_graphql._tcp` unless `graphqlPath` is `null`, `_mcp._tcp` with an `mcpPath`, `_llm._tcp` with a `provider`,** under one instance name and port. `graphqlPath` is `/graphql` unless given.
+- **A server announced only as a provider** (agent-router's agents) passes `graphqlPath: null` and a `provider`. It needs no `graphqlEndpoint` and no services document, and doesn't install graphql-mdns-discovery.
 - **`mcpRequiredHeaders` names the headers a call needs**, such as `['Authorization']`, in `_mcp._tcp`'s TXT record. Names only, never values. Leave it out for a door anyone may call. An invalid header name makes the MCP announcement fail, and that is only logged: check the log after the first `sync()`.
 - **`provider` is an OpenAI-compatible endpoint**, for a server that serves one (llm-router's models, agent-router's agents): `{ path: '/v1', kind: 'models' }` or `kind: 'agents'`, with `requiredHeaders` as for MCP and `apis` left out for `openai-chat`. mDNS says only where it is and what kind; a client asks `GET /v1/models` for the list, so the list never goes in the record.
 - **One that fails is logged and the server carries on.** The name taken, multicast blocked: discovery is never a reason not to serve. The next `sync()` tries again.

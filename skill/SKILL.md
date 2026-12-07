@@ -39,7 +39,7 @@ A new server needs the `cubicecho-backend` skill's archetype file, then boot, da
 
 ## Versions
 
-One set for every server. The kit has the singletons as peers, so npm refuses a server outside these ranges. What only one entry needs is an optional peer that the server installs itself: `postgres` for `/db`; `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing` for `/auth`; `@cubicecho/graphql-mcp` for `/mcp`, and `@cubicecho/mcp-host` for a hand-written door and its stateless-door helpers; `zod` for `/names` and `/auth-mode`; `@cubicecho/graphql-mdns-discovery` for `/discovery`, and `@cubicecho/mcp-discovery` with it to announce an MCP door, `@cubicecho/provider-discovery` to announce a `/v1`; `bonjour-service` to announce.
+One set for every server. The kit has the singletons as peers, so npm refuses a server outside these ranges. What only one entry needs is an optional peer that the server installs itself: `postgres` for `/db`; `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing` for `/auth`; `@cubicecho/graphql-mcp` for `/mcp`, and `@cubicecho/mcp-host` for a hand-written door and its stateless-door helpers; `zod` for `/names` and `/auth-mode`; `@cubicecho/discovery-core` for `/discovery`, with `@cubicecho/graphql-mdns-discovery` to serve the services document or announce GraphQL, `@cubicecho/mcp-discovery` to announce an MCP door, `@cubicecho/provider-discovery` to announce a `/v1`; `bonjour-service` to announce.
 
 | Package | Version |
 |---|---|
@@ -61,7 +61,7 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 | `@cubicecho/mcp-host` (with `/mcp`; a hand-written door, `McpQuestions`, `McpCalls`) | ^1.3 |
 | `@cubicecho/mcp-discovery` (to announce an MCP door) | ^0.10 |
 | `@cubicecho/provider-discovery` (to announce an OpenAI-compatible `/v1`) | ^0.1 |
-| `@cubicecho/graphql-mdns-discovery` | ^1.2 |
+| `@cubicecho/graphql-mdns-discovery` (to serve the services document or announce GraphQL) | ^1.2 |
 | `@cubicecho/discovery-core` (with `/discovery`, for the instance name; every discovery library uses it too) | ^1.8, one copy |
 | `bonjour-service` (to announce or look) | ^1.4 |
 | `zod` | ^4.6.5 (with `/names` and `/auth-mode`, a peer from it) |
@@ -89,7 +89,7 @@ Each rule is stated once here; the file it names has the detail and the code.
 - **Codes everywhere.** A failure a client reads is a coded `GraphQLError` from the kit's helpers, a member of `ErrorCode`; everything else is masked by Yoga and logged by `graphqlLogger`. Rows the caller doesn't own are `NOT_FOUND`, never `FORBIDDEN`; a field a permission denies is `FORBIDDEN` through `refuseField`. Caught values are read with `errorMessage(error)`. See graphql.md.
 - **Every query is bounded**: `limits` and `complexity: true` in buildSchema, `useOperationLimits()` on every Yoga, and the `HTTP_DEFAULTS.bodyLimit` cap on `/graphql` and `/mcp`. See graphql.md and boot.md.
 - **Only who `allow` lets in introspects in production**: `useIntrospectionGate` on every Yoga, a person or nobody, never an app's key. See graphql.md.
-- **Every server can be found, and announces only when it is told to.** It serves its GraphQL services document, named by `discoveryNames`, and its MCP door answers `server/discover` without a key only in the `trusted` auth mode while it announces ([auth-modes.md](auth-modes.md)); in `secure` that needs a key too. `createLanAdvertiser` announces on the server's own switch, off unless turned on. See discovery.md.
+- **Every server can be found, and announces only when it is told to.** It serves its GraphQL services document, named by `discoveryNames` (unless it is announced only as a provider, with `graphqlPath: null`), and its MCP door answers `server/discover` without a key only in the `trusted` auth mode while it announces ([auth-modes.md](auth-modes.md)); in `secure` that needs a key too. `createLanAdvertiser` announces on the server's own switch, off unless turned on. See discovery.md.
 - **Tunables live in `defaults.ts`.** A group the kit owns is overridden where the thing is built, never copied. See defaults.md.
 - **A server runs in one auth mode, `secure` unless its own `<APP>_AUTH_MODE` says `trusted` or `off`.** An unknown value refuses to boot, and `off` refuses a public bind. See [auth-modes.md](auth-modes.md).
 - **`/healthz` is `{ ok, version }`** (and `authMode` when the server passes it), 503 when Postgres doesn't answer, and never says why. See boot.md.

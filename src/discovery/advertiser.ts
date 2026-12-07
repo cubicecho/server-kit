@@ -1,9 +1,8 @@
-import { DEFAULT_GRAPHQL_PATH } from '@cubicecho/graphql-mdns-discovery';
-import type { Advertisement, Advertiser } from '@cubicecho/graphql-mdns-discovery/mdns';
-import { advertiseGraphql, createGraphqlAdvertiser } from '@cubicecho/graphql-mdns-discovery/mdns';
+import { type Advertisement, type Advertiser, createAdvertiser } from '@cubicecho/discovery-core/mdns';
 import { AuthMode } from '../auth-mode/mode.ts';
 import { consoleLogger, type Logger } from '../log/logger.ts';
 import { serializeError } from '../log/serialize.ts';
+import { DEFAULT_GRAPHQL_PATH } from './paths.ts';
 
 /** What one announcement is started with. */
 export interface Announcement {
@@ -64,11 +63,12 @@ export interface LanAdvertisement {
   /** The port the server listens on. */
   port: number;
   /**
-   * Where the GraphQL API is served.
+   * Where the GraphQL API is served. `null` announces no `_graphql._tcp`, for a server that only announces an MCP door
+   * or a provider, and graphql-mdns-discovery is then never loaded.
    *
    * @defaultValue `/graphql`
    */
-  graphqlPath?: string;
+  graphqlPath?: string | null;
   /** Where the MCP door is served. Leave it out, and `_mcp._tcp` is not announced and mcp-discovery never loaded. */
   mcpPath?: string;
   /**
@@ -111,6 +111,27 @@ export interface LanAdvertiserDeps {
   /** Replaces how each service type is announced. For tests. */
   announce?: { graphql?: Announce; mcp?: Announce; provider?: Announce };
 }
+
+/** What an app installs to announce its GraphQL API. */
+const GRAPHQL_DISCOVERY = '@cubicecho/graphql-mdns-discovery';
+
+/**
+ * Announces a GraphQL API through graphql-mdns-discovery, loaded on first use so a server that announces none never
+ * needs it.
+ *
+ * @param announcement - What to announce.
+ * @returns The announcement.
+ * @throws When graphql-mdns-discovery is not installed, saying how to install it.
+ */
+const announceGraphql: Announce = async (announcement) => {
+  let mdns: typeof import('@cubicecho/graphql-mdns-discovery/mdns');
+  try {
+    mdns = await import('@cubicecho/graphql-mdns-discovery/mdns');
+  } catch (cause) {
+    throw new Error(`Announcing a GraphQL API needs ${GRAPHQL_DISCOVERY}: npm install ${GRAPHQL_DISCOVERY}`, { cause });
+  }
+  return mdns.advertiseGraphql(announcement);
+};
 
 /** What an app installs to announce its MCP door. */
 const MCP_DISCOVERY = '@cubicecho/mcp-discovery';
@@ -159,8 +180,8 @@ const announceProvider: Announce = async (announcement) => {
 };
 
 /**
- * Builds one service type's advertiser. Each uses graphql-mdns-discovery's, which takes any start function, so an MCP
- * door or a provider is kept in step the same way without loading its library until it starts.
+ * Builds one service type's advertiser. Each uses discovery-core's, which takes any start function, so every type is
+ * kept in step the same way without loading its library until it starts.
  *
  * @param deps - The server's switch and log.
  * @param isClosed - Whether the server's advertiser has been closed, after which nothing is announced.
@@ -180,7 +201,7 @@ function typeAdvertiser(
   const fields = { service: type.label };
   // The advertiser reports a failed start as a bare line, so the start below keeps the error for that line.
   let failure: { error: unknown } | null = null;
-  return createGraphqlAdvertiser({
+  return createAdvertiser<Announcement>({
     isWanted: () => isClosed() === false && deps.isWanted() && type.isServed(),
     options: () => ({
       ...type.options(),
@@ -211,8 +232,8 @@ function typeAdvertiser(
 }
 
 /**
- * Keeps a server's `_graphql._tcp` announcement, its `_mcp._tcp` one when it has an MCP door and its `_llm._tcp` one
- * when it has an OpenAI-compatible endpoint, in step with the server's own switch.
+ * Keeps a server's announcements in step with its own switch: `_graphql._tcp` unless `graphqlPath` is `null`,
+ * `_mcp._tcp` when it has an MCP door, and `_llm._tcp` when it has an OpenAI-compatible endpoint.
  *
  * @param deps - The switch, what to announce, and the log.
  * @returns `sync()`, called after `listen` and whenever the switch changes, and `close()`, called in `stopOnSignals`'s
@@ -220,20 +241,20 @@ function typeAdvertiser(
  *
  * @remarks
  * Every announcement goes out under one instance name and port, through the one mDNS responder the discovery
- * packages share. One that fails is logged and the server carries on; the next `sync` tries again. Once closed it announces
- * nothing again: a `sync` after `close` stops what is left and starts nothing.
+ * packages share. Each type's library is loaded only when that type is announced. One that fails is logged and the
+ * server carries on; the next `sync` tries again. Once closed it announces nothing again: a `sync` after `close` stops what is left and starts nothing.
  */
 export function createLanAdvertiser(deps: LanAdvertiserDeps): Advertiser {
   let hasClosed = false;
   const isClosed = (): boolean => hasClosed;
   const graphql = typeAdvertiser(deps, isClosed, {
     label: 'GraphQL',
-    isServed: () => true,
+    isServed: () => deps.options().graphqlPath !== null,
     options: () => {
-      const { name, port, graphqlPath = DEFAULT_GRAPHQL_PATH, tls } = deps.options();
-      return { name, port, path: graphqlPath, tls };
+      const { name, port, graphqlPath, tls } = deps.options();
+      return { name, port, path: graphqlPath ?? DEFAULT_GRAPHQL_PATH, tls };
     },
-    start: deps.announce?.graphql ?? advertiseGraphql,
+    start: deps.announce?.graphql ?? announceGraphql,
   });
   const mcp = typeAdvertiser(deps, isClosed, {
     label: 'MCP',

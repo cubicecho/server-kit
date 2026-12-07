@@ -1,6 +1,6 @@
 import { hostname } from 'node:os';
+import { hostSlug } from '@cubicecho/discovery-core';
 import { fitInstanceName } from '@cubicecho/discovery-core/mdns';
-import { hostSlug } from '@cubicecho/graphql-mdns-discovery';
 
 /** The reverse-DNS namespace every cubicecho service name starts with. */
 const NAMESPACE = 'io.github.cubicecho';
