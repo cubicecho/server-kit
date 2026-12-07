@@ -1,6 +1,6 @@
 # MCP
 
-`@cubicecho/server-kit/mcp` has what every MCP door over a drizzle-graphql schema shares: how the caller is read, and the options that keep the listing small. Those are for `@cubicecho/graphql-mcp`, an optional peer, but the entry only names its types and never loads it, so a door without it imports the rest freely. For a door written by hand it re-exports `@cubicecho/mcp-host` (`createMcpServer`, `createMcpHttpHandler`, `currentNodeRequest`, `MODERN_PROTOCOL_VERSION`, `SUPPORTED_PROTOCOL_VERSIONS`, the `McpExtension` and `HostRequestContext` types), and has what a stateless door needs to ask a 2025-era client questions and take its cancels. That part needs `@cubicecho/mcp-host`, an optional peer.
+`@cubicecho/server-kit/mcp` has what every MCP door over a drizzle-graphql schema shares: how the caller is read, and the options that keep the listing small. Those are for `@cubicecho/graphql-mcp`, an optional peer, but the entry only names its types and never loads it, so a door without it imports the rest freely. For a door written by hand it re-exports `@cubicecho/mcp-host` (`createMcpServer`, `createMcpHttpHandler`, `currentNodeRequest`, `isKeylessDiscover`, `MODERN_PROTOCOL_VERSION`, `SUPPORTED_PROTOCOL_VERSIONS`, the `McpExtension` and `HostRequestContext` types), and has what a stateless door needs to ask a 2025-era client questions and take its cancels. That part needs `@cubicecho/mcp-host`, an optional peer.
 
 - [A hand-written door](#a-hand-written-door)
 - [A stateless door that asks 2025-era clients questions](#a-stateless-door-that-asks-2025-era-clients-questions)
@@ -31,6 +31,7 @@ checkMcpBudget(async () => (await client.listTools()).tools);
 - Serve the permissioned schema. `include` says what an agent is told about, and only permissions say what it can reach.
 - `contextFromRequest` takes the context factory /graphql uses, so a key or a session means the same on both doors. Its optional second argument, `{ authMode, owner }`, wraps the factory with `ownerWhenKeyless` (12-auth-mode.md), so in `off` a call with no credential acts as the owner.
 - `toolOptions` selects one level, allows an explicit null on writes only, drops filters and orders on other tables, and reads read-only and destructive hints from the create, update and delete prefixes. An option written after the spread replaces it.
+- An interface return selects its own fields, plus an inline fragment per implementation for the fields that implementation adds (graphql-mcp 4.2). Past 8 implementations (graphql-mcp's `TOOL_DEFAULTS.maxImplementations`) it selects its own fields only: what the implementations add is missing from the answer without an error, and the tool's description says so.
 - `hints` are keyed by the MCP name (`create_task`), and `include` by the field (`Mutation.createTask`).
 - The door answers `server/discover` (MCP 2026-07-28) itself: its protocol versions, capabilities and name, which is how a client that found it on the LAN (09-discovery.md) learns what it is. The SDK answers it before `contextFromRequest` is read, so a context factory that refuses a missing key does not stop it: put `createDiscoverGate` in front (below). `toolsFor` and `serverFor` read the context first, so with either the factory gives a caller without a key an anonymous context, not an error.
 
@@ -48,7 +49,7 @@ app.all('/mcp', express.json({ limit: HTTP_DEFAULTS.bodyLimit }), gate, mcp);
 ```
 
 - `createDiscoverGate({ authMode, isAnnouncing, isCaller, message, challenge?, isCredentialed? })` acts only on a `server/discover` body and passes everything else. It lets a keyless one through in `off`, and in `trusted` while `isAnnouncing()` (the same switch as `createLanAdvertiser`'s `isWanted`); one with a credential through when `isCaller` says it is valid; and answers the rest 401 with `refuseJsonRpc` and the challenge, which it never sends in `off`.
-- `isKeylessDiscover(req)` is mcp-host's, re-exported: true for a single POSTed `server/discover` that mcp-host's `isLegacyRequest` puts on the 2026-07-28 path. It does not look at credentials: in `trusted` while announcing, the answer is the same with or without one. A hand-written key check lets a request through keylessly only when `authMode === 'trusted' && announcing() && (await isKeylessDiscover(request))`.
+- `isKeylessDiscover(req)` is mcp-host's, re-exported: true for a single POSTed `server/discover` that mcp-host's `isLegacyRequest` puts on the 2026-07-28 path. It does not look at credentials: in `trusted` while announcing, the answer is the same with or without one. A hand-written key check lets a request through keylessly in `off`, and otherwise only when `authMode === AuthMode.Trusted && announcing() && (await isKeylessDiscover(request))`.
 - `checkMcpBudget` holds one tool to `MCP_DEFAULTS.maxToolSchemaChars` and the listing to `maxToolListChars`. List through a real client, as an agent would.
 
 ## A hand-written door
@@ -121,14 +122,15 @@ router.all('/', (_request, response) => refuseJsonRpc(response, HttpStatus.Metho
 - A question is the spec's `ElicitRequest['params']` (exported as `Question`), and an answer its `ElicitResult`, checked against the spec's schema. An answer that doesn't parse is `{ action: 'decline' }`.
 - `McpCalls` reads a request id within its scope, as clients number their own requests. `end()` forgets the call; a cancel without an id reaches nothing.
 - `refuseJsonRpc(response, status, message, challenge?)` answers in JSON-RPC's error envelope (`JSON_RPC_REFUSED`, id null) before an MCP server reads the request: a missing key, a GET or DELETE on a stateless door. With a `challenge` (`{ resourceMetadata, scopes? }`, 06-http.md) it also sends `WWW-Authenticate: Bearer resource_metadata="…"`, from which an MCP client finds the door's protected-resource metadata and starts OAuth: pass it on the 401 for a missing credential.
-- `isDiscoverRequest(body)` is true for a single `server/discover` request. A key check lets it through keylessly only in the `trusted` auth mode while the server announces (`isKeylessDiscover`, above), so a client that found the door on the LAN can ask what it is before it holds a key; in `secure` it needs the key like any request. The answer is what the server declares (versions, capabilities, name, `instructions`), so keep anything private out of those.
+- `isDiscoverRequest(body)` is true for a single `server/discover` request. A key check lets it through keylessly in the `off` auth mode, and in `trusted` while the server announces (`isKeylessDiscover`, above), so a client that found the door on the LAN can ask what it is before it holds a key; in `secure` it needs the key like any request. The answer is what the server declares (versions, capabilities, name, `instructions`), so keep anything private out of those.
 
 Only `createMcpHttpHandler` answers `server/discover`: the SDK installs its handler on the servers that handler builds, and a hand-built `McpServer` behind a `NodeStreamableHTTPServerTransport` refuses the 2026-07-28 version header with a 400. So a door with its own per-POST transport serves only 2025-era requests on it, and sends every other request to `createMcpHttpHandler` (with `legacy: 'reject'`, since it doesn't serve that era), behind the key check:
 
 ```ts
 import { isLegacyRequest, LegacyServing } from '@cubicecho/mcp-host';
-import { protectedResourceMetadataUrl } from '@cubicecho/server-kit/http';
-import { createMcpHttpHandler, createMcpServer, isDiscoverRequest, refuseJsonRpc } from '@cubicecho/server-kit/mcp';
+import { AuthMode } from '@cubicecho/server-kit/auth-mode';
+import { protectedResourceMetadataUrl, toHeaders } from '@cubicecho/server-kit/http';
+import { createMcpHttpHandler, createMcpServer, isKeylessDiscover, refuseJsonRpc } from '@cubicecho/server-kit/mcp';
 
 const modern = createMcpHttpHandler(
   createMcpServer({ name: 'agents', version: version(), capabilities: { tools: {} }, register }),
@@ -138,21 +140,15 @@ const modern = createMcpHttpHandler(
 const MCP_CHALLENGE = { resourceMetadata: protectedResourceMetadataUrl(`${serverUrl()}/mcp`), scopes: ['agents'] };
 
 router.post('/', express.json({ limit: HTTP_DEFAULTS.bodyLimit }), async (request, response) => {
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(request.headers)) {
-    if (typeof value === 'string') {
-      headers.set(name, value);
-    }
-  }
-  const asked = new Request(new URL(request.originalUrl, 'http://door'), { method: request.method, headers });
-  const isLegacy = await isLegacyRequest(asked, request.body);
-  const isKeyless = authMode === 'trusted' && announcing() && isLegacy === false && isDiscoverRequest(request.body);
+  const isKeyless = authMode === AuthMode.Trusted && announcing() && (await isKeylessDiscover(request));
   const isAllowed = keyOf(request) !== undefined || isKeyless;
   if (isAllowed === false) {
     refuseJsonRpc(response, HttpStatus.Unauthorized, 'Send a workspace key.', MCP_CHALLENGE);
     return;
   }
-  if (isLegacy) {
+  const headers = toHeaders(request.headers);
+  const asked = new Request(new URL(request.originalUrl, 'http://door'), { method: request.method, headers });
+  if (await isLegacyRequest(asked, request.body)) {
     // …the answers, then a fresh server and NodeStreamableHTTPServerTransport, as above.
     return;
   }

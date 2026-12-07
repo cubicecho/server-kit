@@ -43,7 +43,7 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 
 | Package | Version |
 |---|---|
-| `@cubicecho/server-kit` | ^0.20 |
+| `@cubicecho/server-kit` | ^0.26 |
 | Node | 26 |
 | Postgres | 18 or later |
 | `@electric-sql/pglite` (tests) | ^0.5 |
@@ -70,7 +70,7 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 
 - **A version changes here and in the kit's peers in one commit (`docs:check` holds the two equal), then in each server.** A server doesn't move a singleton on its own, and never installs with `--legacy-peer-deps`, which drops packages better-auth needs.
 - **Adopting any part of the kit means the whole set.** See adopting.md.
-- `graphql` 17 and PGlite 0.6 are out and have not been tried. Don't move to either in passing.
+- PGlite 0.6 is out and has not been tried. Don't move to it in passing.
 
 ## What the kit holds a server to
 

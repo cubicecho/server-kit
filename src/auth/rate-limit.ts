@@ -1,4 +1,4 @@
-import { MS_PER_SECOND, SECONDS_PER_MINUTE } from '../consts.ts';
+import { MS_PER_MINUTE, MS_PER_SECOND, SECONDS_PER_MINUTE } from '../consts.ts';
 import { rateLimited } from '../graphql/errors.ts';
 import { withDefaults } from '../settings.ts';
 import { RATE_LIMIT_DEFAULTS, type RateLimitSettings } from './defaults.ts';
@@ -24,7 +24,7 @@ export function createRateLimiter(
   now: () => number = Date.now,
 ): RateLimiter {
   const { maxAttempts, windowMinutes, sweepAtKeys } = withDefaults(RATE_LIMIT_DEFAULTS, overrides);
-  const windowMs = windowMinutes * SECONDS_PER_MINUTE * MS_PER_SECOND;
+  const windowMs = windowMinutes * MS_PER_MINUTE;
   /** When each key was last let through, oldest first. */
   const attempts = new Map<string, number[]>();
 
