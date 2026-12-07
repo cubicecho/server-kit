@@ -212,19 +212,19 @@ describe('prepareDatabase', () => {
     await expect(attempt).rejects.not.toThrow(/secret/);
   });
 
-  it.each([
-    ['several hosts', 'postgres://u:secret@h1:5432,h2:5433/app', 'h1:5432, h2:5433'],
-    ['an IPv6 host', 'postgres://u:secret@[fd00::1]:5438/app', '[fd00::1]:5438'],
-  ])('names every host it tried for %s, and keeps the cause', async (_name, url, where) => {
+  it('names every host it tried, and keeps the cause', async () => {
     const refusal = coded('ECONNREFUSED');
     const db = server(180_000, { failures: Array.from({ length: 1000 }, () => refusal) });
+    const url = 'postgres://u:secret@h1:5432,h2:5433/app';
     const attempt = prepareDatabase(db, { url, isProduction: false, ...FAST, log: recordingLogger() });
-    await expect(attempt).rejects.toThrow(`Cannot reach Postgres at ${where} (ECONNREFUSED)`);
+    await expect(attempt).rejects.toThrow('Cannot reach Postgres at h1:5432, h2:5433 (ECONNREFUSED)');
     await expect(attempt).rejects.toMatchObject({ cause: refusal });
     await expect(attempt).rejects.not.toThrow(/secret/);
   });
 
+  // 3.4 reads neither a host in the query nor a bracketed IPv6 host.
   it.skipIf(IS_DRIVER_3).each([
+    ['an IPv6 host', 'postgres://u:secret@[fd00::1]:5438/app', '[fd00::1]:5438'],
     ['a unix socket', 'postgres:///app?host=/var/run/postgresql', '/var/run/postgresql/.s.PGSQL.5432'],
     ["the query's host", 'postgres://u:secret@localhost/app?host=other', 'other:5432'],
   ])('names where the driver connected for %s', async (_name, url, where) => {
