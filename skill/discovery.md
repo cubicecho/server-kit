@@ -67,8 +67,8 @@ app.use(graphqlDiscoveryMiddleware(() => [graphqlApi]));
 
 The MCP door has no document. A client that finds it on the LAN asks the door itself, with `server/discover`, and the door answers on its own (SDK 2, through mcp-host and graphql-mcp): its protocol versions, capabilities, name and `instructions`.
 
-- **It needs no key only in the `trusted` auth mode, and only while the server announces** (its `isWanted` switch is on). In `secure` it stays behind the key like every other request, even while announcing; in `off` everything is open. The rule, its reasons and the gate are [auth-modes.md](auth-modes.md), "server/discover".
-- **The SDK answers it before `contextFromRequest` runs**, so a generated door needs `createDiscoverGate` from `/mcp` in front to keep it behind the key. A hand-written key check lets it through only when `authMode === AuthMode.Trusted && announcing() && (await isKeylessDiscover(req))`.
+- **It needs no key only in the `trusted` auth mode, and only while the server announces** (its `isWanted` switch is on). In `secure` it stays behind the key like every other request, even while announcing; in `off` everything is open. Every other request needs the key in `secure` and `trusted` alike. The rule, its reasons and the gate are [auth-modes.md](auth-modes.md), "The MCP gate".
+- **The SDK answers it before `contextFromRequest` runs**, and graphql-mcp reads the context only for a tool call, so a generated door needs `createMcpGate` from `/mcp` in front to keep it, `initialize` and `tools/list` behind the key. A hand-written key check lets it through only when `authMode === AuthMode.Trusted && announcing() && (await isKeylessDiscover(req))`.
 - With `toolsFor` or `serverFor` the context is read first: give a caller without a key an anonymous context there, never an error.
 - **How to get a key is keyless too.** The refusal carries `WWW-Authenticate: Bearer resource_metadata="…"`, and `/.well-known/oauth-protected-resource` (and `…/mcp`) names the server's authorization server and scope: mcp.md, "The 401 and protected-resource metadata".
 
