@@ -235,6 +235,13 @@ describe('hasCredential', () => {
     expect(hasCredential(new Headers({ cookie: '__Secure-notes.session_token=abc' }), 'notes')).toBe(true);
     expect(hasCredential(new Headers({ cookie: 'mynotes.session_token=abc' }), 'notes')).toBe(false);
   });
+
+  it('counts a session cookie only with a value, and reads an empty prefix as the default', () => {
+    expect(hasCredential(new Headers({ cookie: 'better-auth.session_token=' }))).toBe(false);
+    expect(hasCredential(new Headers({ cookie: 'better-auth.session_token= ; theme=dark' }))).toBe(false);
+    expect(hasCredential(new Headers({ cookie: 'better-auth.session_token' }))).toBe(false);
+    expect(hasCredential(new Headers({ cookie: 'better-auth.session_token=abc' }), '')).toBe(true);
+  });
 });
 
 /** What the test context holds: who the caller is, or null for nobody. */

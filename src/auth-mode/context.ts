@@ -13,7 +13,8 @@ const SECURE_COOKIE = '__Secure-';
  * every other app on the same host, and in `off` another app's cookie would take the owner context away.
  *
  * @param headers - The request's headers.
- * @param [cookiePrefix] - The app's better-auth `advanced.cookiePrefix`. better-auth's own default unless given.
+ * @param [cookiePrefix] - The app's better-auth `advanced.cookiePrefix`. better-auth's own default unless given, or
+ *   given empty, as better-auth reads an empty one.
  * @returns true when either is present and not empty, whether or not it is valid.
  */
 export function hasCredential(headers: Headers, cookiePrefix: string = DEFAULT_COOKIE_PREFIX): boolean {
@@ -21,14 +22,16 @@ export function hasCredential(headers: Headers, cookiePrefix: string = DEFAULT_C
   if (authorization !== null && authorization.trim() !== '') {
     return true;
   }
+  const prefix = cookiePrefix === '' ? DEFAULT_COOKIE_PREFIX : cookiePrefix;
   // The names better-auth reads a session from, as its getSessionCookie does.
-  const sessionNames = [`${cookiePrefix}.session_token`, `${cookiePrefix}-session_token`];
-  const names = (headers.get('cookie') ?? '').split(';').map((pair) => {
-    const name = pair.split('=', 1)[0] ?? '';
-    const trimmed = name.trim();
-    return trimmed.startsWith(SECURE_COOKIE) ? trimmed.slice(SECURE_COOKIE.length) : trimmed;
+  const sessionNames = [`${prefix}.session_token`, `${prefix}-session_token`];
+  return (headers.get('cookie') ?? '').split(';').some((pair) => {
+    const separator = pair.indexOf('=');
+    const hasValue = separator !== -1 && pair.slice(separator + 1).trim() !== '';
+    const trimmed = (separator === -1 ? pair : pair.slice(0, separator)).trim();
+    const name = trimmed.startsWith(SECURE_COOKIE) ? trimmed.slice(SECURE_COOKIE.length) : trimmed;
+    return hasValue && sessionNames.includes(name);
   });
-  return names.some((name) => sessionNames.includes(name));
 }
 
 /** The context factory `/graphql` uses: the request's headers, and the client's address where there is one. */
