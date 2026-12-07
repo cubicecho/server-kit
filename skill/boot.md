@@ -256,7 +256,7 @@ const releaseLock = await holdPostgresLock(session, {
 ```
 
 - **Take it after `prepareDatabase` and before `migrate()`**, so two copies starting together never both migrate.
-- **`onLost` ends the process at once, writing nothing more**: another process may hold the lock by then. Run the server under something that restarts it (compose's `restart: unless-stopped`).
+- **`onLost` ends the process at once, writing nothing more**: another process may hold the lock by then. Run the server under something that restarts it (compose's `restart: unless-stopped`). If `onLost` throws, the kit logs it as an `error` and the process keeps running, so call `process.exit` first.
 - **Call it inside the same `try` as `prepareDatabase`.** `DatabaseLockError` is a `DatabaseBootError`, so that `catch` prints it as a sentence and exits. Its `code` is `DATABASE_IN_USE` or `DATABASE_LOCK_LOST`.
 - **Leave `advice` out unless the server knows better.** The refusal then ends with `DEFAULT_LOCK_ADVICE`: stop the other one, or wait for Postgres to drop a dead connection's lock. A server run one way only says so (`'Stop the other container first.'`).
 - A restarted container can start before the old one has stopped, so it waits `LOCK_DEFAULTS.waitMs` (15 s) for the holder to let go, and says who holds it.
