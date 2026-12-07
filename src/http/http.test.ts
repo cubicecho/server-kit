@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingHttpHeaders, type RequestListener, request, type Server } from 'node:http';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -80,6 +80,8 @@ afterAll(() => {
 });
 
 describe('createStaticHandler', () => {
+  /** The longest file name most file systems take: one more is ENAMETOOLONG. */
+  const NAME_MAX = 255;
   const INDEX = '<!doctype html><title>App</title>';
   const SECRET = 'SECRET=hunter2';
   let outside: string;
@@ -117,6 +119,16 @@ describe('createStaticHandler', () => {
 
   it.each(['/%E0%A4%A', '/a%00b'])('answers 400 for %s rather than throwing', async (path) => {
     expect((await call(port, path)).status).toBe(400);
+  });
+
+  it('answers a path the file system cannot look up as one with no file there, rather than throwing', async () => {
+    const tooLong = 'a'.repeat(NAME_MAX + 1);
+    symlinkSync('loop', join(root, 'loop'));
+    const app = await call(port, `/${tooLong}`);
+    expect([app.status, app.body]).toEqual([200, INDEX]);
+    expect((await call(port, `/assets/${tooLong}`)).status).toBe(404);
+    expect((await call(port, '/loop')).body).toBe(INDEX);
+    expect((await call(port, '/app.css')).status).toBe(200);
   });
 
   it('serves a file with its type, and the app for any other path', async () => {

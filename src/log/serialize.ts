@@ -20,11 +20,18 @@ export interface SerializedError {
   cause?: SerializedError;
 }
 
+/** The description of a value `serializeError` could not read at all, such as a revoked proxy. */
+const UNSERIALIZABLE: Readonly<Pick<SerializedError, 'name' | 'message'>> = Object.freeze({
+  name: 'unknown',
+  message: '[unserializable]',
+});
+
 /**
- * A query drizzle could not run. Its `params`, and its message when `paramsInErrors` is on, hold the values, which can
- * be secrets. Its cause is the driver's error, whose `detail` can hold the whole row.
+ * A query drizzle could not run: its message, which holds the values when `paramsInErrors` is on, and its SQL, which
+ * has placeholders. Its `params` can be secrets, and its cause is the driver's error, whose `detail` can hold the row.
  */
-interface QueryError extends Error {
+interface FailedQuery {
+  message: string;
   query: string;
 }
 
@@ -32,16 +39,79 @@ interface QueryError extends Error {
 const serialized = new WeakSet<object>();
 
 /**
- * Says whether an error is drizzle's failed query. It goes by drizzle's entity kind, so that this entry does not import
+ * Reads a property that may be a getter that throws, or sit on a revoked proxy.
+ *
+ * @param target - The value, which may not be an object.
+ * @param key - The property.
+ * @returns Its value, or undefined when there is none or it cannot be read.
+ */
+function read(target: unknown, key: PropertyKey): unknown {
+  const isObject = (typeof target === 'object' && target !== null) || typeof target === 'function';
+  if (isObject === false) {
+    return undefined;
+  }
+  try {
+    return Reflect.get(target, key);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Reads a property that should be text.
+ *
+ * @param target - The value.
+ * @param key - The property.
+ * @returns Its value when it is a string, or undefined.
+ */
+function readText(target: unknown, key: PropertyKey): string | undefined {
+  const value = read(target, key);
+  return typeof value === 'string' ? value : undefined;
+}
+
+/**
+ * Says whether a value is an `Error`, without throwing on a revoked proxy, which `instanceof` does.
+ *
+ * @param value - Any value.
+ * @returns Whether it is one.
+ */
+function isError(value: unknown): value is Error {
+  try {
+    return value instanceof Error;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Writes a thrown value that is not an `Error` as text: its `String`, or its tag when it has no way to become one (an
+ * object with no prototype).
+ *
+ * @param value - The value.
+ * @returns The text.
+ */
+function textOf(value: unknown): string {
+  try {
+    return String(value);
+  } catch {
+    return Object.prototype.toString.call(value);
+  }
+}
+
+/**
+ * Reads drizzle's failed query from an error. It goes by drizzle's entity kind, so that this entry does not import
  * drizzle: not by `params`, which drizzle leaves undefined unless `paramsInErrors` is set, and which a driver's own
  * error can carry too (PGlite's does).
  *
  * @param error - Any error.
- * @returns Whether drizzle threw it for a failed query.
+ * @returns Its message and SQL when drizzle threw it for a failed query, or undefined.
  */
-function isQueryError(error: Error): error is QueryError {
-  const kind: unknown = Reflect.get(error.constructor, ENTITY_KIND);
-  return kind === QUERY_ERROR_KIND && 'query' in error && typeof error.query === 'string';
+function failedQueryOf(error: Error): FailedQuery | undefined {
+  const kind = read(read(error, 'constructor'), ENTITY_KIND);
+  const message = readText(error, 'message');
+  const query = readText(error, 'query');
+  const isQueryError = kind === QUERY_ERROR_KIND && message !== undefined && query !== undefined;
+  return isQueryError ? { message, query } : undefined;
 }
 
 /**
@@ -52,10 +122,7 @@ function isQueryError(error: Error): error is QueryError {
  * @returns Its cause, or undefined.
  */
 function causeOf(error: Error): unknown {
-  if (error.cause !== undefined) {
-    return error.cause;
-  }
-  return 'originalError' in error ? error.originalError : undefined;
+  return read(error, 'cause') ?? read(error, 'originalError');
 }
 
 /**
@@ -67,7 +134,7 @@ function causeOf(error: Error): unknown {
 function causes(error: Error): Error[] {
   const chain: Error[] = [];
   let next: unknown = error;
-  while (next instanceof Error && chain.includes(next) === false && chain.length < MAX_CHAIN) {
+  while (isError(next) && chain.includes(next) === false && chain.length < MAX_CHAIN) {
     chain.push(next);
     next = causeOf(next);
   }
@@ -83,24 +150,26 @@ function causes(error: Error): Error[] {
  * @param queries - The chain's failed queries.
  * @returns It, without a cause.
  */
-function withoutValues(error: Error, queries: QueryError[]): SerializedError {
+function withoutValues(error: Error, queries: FailedQuery[]): SerializedError {
+  const original = readText(error, 'message') ?? '';
   const message = queries.reduce(
     (text, query) => text.replaceAll(query.message, `Failed query: ${query.query}`),
-    error.message,
+    original,
   );
-  const code = 'code' in error && typeof error.code === 'string' ? error.code : undefined;
-  const { stack = '' } = error;
+  const name = readText(error, 'name') ?? 'Error';
+  const code = readText(error, 'code');
+  const stack = readText(error, 'stack') ?? '';
   // After the message: a value in it can have a line that looks like a frame.
-  const start = stack.lastIndexOf(error.message);
+  const start = stack.lastIndexOf(original);
   const isRewritten = start === -1;
   const frames = isRewritten
     ? []
     : stack
-        .slice(start + error.message.length)
+        .slice(start + original.length)
         .split('\n')
         .filter((line) => FRAME.test(line));
-  const header = `${error.name}: ${message}${code === undefined ? '' : ` (${code})`}`;
-  return { name: error.name, message, ...(code === undefined ? {} : { code }), stack: [header, ...frames].join('\n') };
+  const header = `${name}: ${message}${code === undefined ? '' : ` (${code})`}`;
+  return { name, message, ...(code === undefined ? {} : { code }), stack: [header, ...frames].join('\n') };
 }
 
 /**
@@ -113,18 +182,35 @@ function withoutValues(error: Error, queries: QueryError[]): SerializedError {
  *
  * @remarks
  * A driver's message is kept: Postgres's messages name constraints and columns, and its `detail` is where it puts a
- * row. A thrown value that is not an `Error` is kept as `String(value)`.
+ * row. A thrown value that is not an `Error` is kept as `String(value)`, or as its tag (`[object Object]`) when it
+ * cannot become a string. It never throws: a property that cannot be read is left out, and a value that cannot be read
+ * at all, such as a revoked proxy, is `{ name: 'unknown', message: '[unserializable]' }`.
  */
 export function serializeError(error: unknown): SerializedError {
+  try {
+    return describe(error);
+  } catch {
+    const { name, message } = UNSERIALIZABLE;
+    return mark({ name, message, stack: `${name}: ${message}` });
+  }
+}
+
+/**
+ * Does `serializeError`'s work, which may throw on a value that cannot be read.
+ *
+ * @param error - Whatever was thrown, or what `serializeError` returned before.
+ * @returns The description.
+ */
+function describe(error: unknown): SerializedError {
   if (isSerializedError(error)) {
     return error;
   }
-  if (error instanceof Error === false) {
-    const message = String(error);
+  if (isError(error) === false) {
+    const message = textOf(error);
     return mark({ name: typeof error, message, stack: message });
   }
   const chain = causes(error);
-  const queries = chain.filter(isQueryError);
+  const queries = chain.map(failedQueryOf).filter((query) => query !== undefined);
   let linked: SerializedError | undefined;
   for (const link of chain.reverse()) {
     const described = withoutValues(link, queries);
