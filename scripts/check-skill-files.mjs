@@ -13,6 +13,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { VERSIONS_HEADING, versionRows } from './versions-table.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL_DIR = join(ROOT, 'skill');
@@ -25,7 +26,6 @@ const CONTENTS_AFTER = 300;
 /** How far into a file its contents list has to start, in lines. */
 const CONTENTS_WITHIN = 12;
 const SECTION_LEVEL = 2;
-const VERSIONS_HEADING = '## Versions';
 
 /** GitHub's heading anchor: lower case, punctuation dropped, spaces to hyphens. */
 const slug = (heading) =>
@@ -145,26 +145,6 @@ function normalRange(range) {
     .map((alternative) => alternative.trim().split(/\s+/).map(pad).join(' '))
     .sort()
     .join(' || ');
-}
-
-/** The packages and range of each row of the Versions table. A cell's prose after `(` or `,` is not the range. */
-function versionRows(text) {
-  const lines = text.split('\n');
-  const start = lines.indexOf(VERSIONS_HEADING);
-  if (start === -1) {
-    return undefined;
-  }
-  const end = lines.findIndex((line, index) => index > start && line.startsWith('## '));
-  return lines
-    .slice(start, end === -1 ? undefined : end)
-    .filter((line) => line.startsWith('|'))
-    .slice(2)
-    .map((line) => {
-      const [packages, version] = line.split('|').slice(1, -1);
-      const names = [...packages.split(' (')[0].matchAll(/`([^`]+)`/g)].map((match) => match[1]);
-      const range = version.replace(/`/g, '').split(/ \(|,/)[0].trim();
-      return { names, range };
-    });
 }
 
 /**

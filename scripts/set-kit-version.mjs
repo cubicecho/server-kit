@@ -7,6 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withRange } from './versions-table.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL = join(ROOT, 'skill/SKILL.md');
@@ -14,11 +15,10 @@ const { name, version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'u
 
 const [major, minor] = version.split('.');
 const range = major === '0' ? `^0.${minor}` : `^${major}`;
-const row = new RegExp(`^(\\| \`${name.replace('/', '\\/')}\` \\| )[^|]+( \\|)$`, 'm');
-const text = readFileSync(SKILL, 'utf8');
-if (row.test(text) === false) {
+const updated = withRange(readFileSync(SKILL, 'utf8'), name, range);
+if (updated === undefined) {
   console.error(`skill/SKILL.md's Versions table has no row for ${name}.`);
   process.exit(1);
 }
-writeFileSync(SKILL, text.replace(row, `$1${range}$2`));
+writeFileSync(SKILL, updated);
 console.log(`skill/SKILL.md gives ${name} ${range}.`);
