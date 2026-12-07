@@ -76,6 +76,11 @@ describe('maintenanceTarget', () => {
     });
   });
 
+  it('names the database the driver connects to, percent-decoded as postgres-js 4 decodes it', () => {
+    expect(maintenanceTarget('postgres://u@h/my%20app').database).toBe('my app');
+    expect(maintenanceTarget('postgres://u@h/bad%zz').database).toBe('bad%zz');
+  });
+
   it('refuses a URL that names no database, and says how to name one', () => {
     expect(() => maintenanceTarget('postgres://app@h')).toThrow(/Add its name as the path/);
   });
@@ -99,7 +104,7 @@ describe('createDatabase', () => {
   it('creates the database through the maintenance one, and closes the connection', async () => {
     const { client, open } = admin();
     await expect(createDatabase('postgres://u@h/My"DB', open, anyServer)).resolves.toBe(true);
-    expect(client.unsafe).toHaveBeenCalledWith('create database "My%22DB"');
+    expect(client.unsafe).toHaveBeenCalledWith('create database "My""DB"');
     expect(client.end).toHaveBeenCalled();
   });
 

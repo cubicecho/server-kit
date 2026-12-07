@@ -47,13 +47,15 @@ export function openAdmin(isProduction: boolean): OpenAdmin {
  */
 export function maintenanceTarget(url: string): MaintenanceTarget {
   const parsed = parseDatabaseUrl(url);
-  // Undecoded, as postgres-js reads it. Without one it falls back to the environment, which is not read here.
-  const database = parsed.pathname.slice(1);
-  if (database === '') {
+  // Without one postgres-js falls back to the environment, which is not read here.
+  if (parsed.pathname.slice(1) === '') {
     throw new DatabaseBootError(
       'DATABASE_URL names no database, so there is nothing to create. Add its name as the path: postgres://user:password@host:5432/<database>.',
     );
   }
+  // The name the installed driver connects to: postgres-js 4 percent-decodes the path and 3.4 does not. Building a
+  // client parses the options and opens nothing. The path is not empty, so the driver's name is never null.
+  const database = postgres(url, { max: 1 }).options.database ?? parsed.pathname.slice(1);
   parsed.pathname = `/${MAINTENANCE_DATABASE}`;
   return { database, maintenanceUrl: parsed.toString() };
 }
