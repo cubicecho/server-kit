@@ -58,7 +58,26 @@ export function drain(server: Server, drainSeconds: number, cutOff?: () => unkno
 }
 
 /**
+ * Runs one shutdown step, logging a failure instead of letting it skip the steps after it.
+ *
+ * @param step - Its name, in the line's `step` field.
+ * @param run - The step. Nothing to do when it is left out.
+ * @param log - Where a failure goes.
+ * @returns true when it finished, false when it threw.
+ */
+async function attempt(step: string, run: (() => unknown) | undefined, log: Logger): Promise<boolean> {
+  try {
+    await run?.();
+    return true;
+  } catch (error) {
+    log.error('[server] shutdown failed', { step, error: serializeError(error) });
+    return false;
+  }
+}
+
+/**
  * On SIGTERM or SIGINT: stops accepting, lets in-flight requests finish, closes, exits. A second signal exits at once.
+ * A step that throws is logged and the rest still run, and the process then exits 1.
  *
  * @param server - The listening server.
  * @param [steps] - Work to stop before the drain, streams to end at its deadline, resources to close after it, and
@@ -83,16 +102,18 @@ export function stopOnSignals(
       log.warn('[server] shutdown took too long, exiting', { deadlineSeconds: shutdownDeadlineSeconds });
       process.exit(1);
     }, shutdownDeadlineSeconds * MS_PER_SECOND).unref();
-    try {
-      await before?.();
-      await drain(server, drainSeconds, cutOff);
-      await after?.();
-    } catch (error) {
-      log.error('[server] shutdown failed', { error: serializeError(error) });
-      process.exit(1);
+    // Each step runs whatever the one before it did: a failed before still drains, and a failed drain still closes.
+    const results = [
+      await attempt('before', before, log),
+      await attempt('drain', () => drain(server, drainSeconds, cutOff), log),
+      await attempt('after', after, log),
+    ];
+    const isClean = results.every(Boolean);
+    if (isClean) {
+      log.info('[server] stopped');
+      process.exit(0);
     }
-    log.info('[server] stopped');
-    process.exit(0);
+    process.exit(1);
   };
 
   for (const signal of STOP_SIGNALS) {

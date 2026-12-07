@@ -253,21 +253,49 @@ describe('stopOnSignals, in a real process', () => {
   const LEVELLED = `Object.fromEntries(['info', 'warn', 'error'].map((level) => [level, (message, fields) =>
     console.log(level, message, fields === undefined ? '' : JSON.stringify({ ...fields, ...(fields.error && { error: fields.error.message }) }))]))`;
 
+  /** What a test run varies besides `after`. */
+  interface RunOptions {
+    /**
+     * The source of its `log`. Its lines go to stdout with the markers, each after its level, since stdout and stderr
+     * arrive in no fixed order.
+     */
+    log?: string;
+    /** The source of its `before` step. */
+    before?: string;
+    /** The source of its `cutOff` step. */
+    cutOff?: string;
+    /** Whether a request the server never answers is in flight, so the drain runs to its deadline and `cutOff` runs. */
+    isHeld?: boolean;
+  }
+
   /**
    * Runs a server that stops on signals, in a process of its own.
    *
    * @param after - The source of its `after` step.
    * @param signals - What it is sent, 100 ms apart.
-   * @param [log] - The source of its `log`. Its lines go to stdout with the markers, each after its level, since stdout
-   *   and stderr arrive in no fixed order.
+   * @param [options] - Its log, its other steps, and whether a request is held open.
    * @returns Its exit code, and stdout and stderr together.
    */
-  async function run(after: string, signals: NodeJS.Signals[], log = LEVELLED) {
+  async function run(
+    after: string,
+    signals: NodeJS.Signals[],
+    { log = LEVELLED, before = "() => console.log('before')", cutOff = 'undefined', isHeld = false }: RunOptions = {},
+  ) {
     const source = `
-      import { createServer } from 'node:http';
+      import { createServer, get } from 'node:http';
       import { stopOnSignals } from ${JSON.stringify(resolve(import.meta.dirname, 'shutdown.ts'))};
-      const server = createServer().listen(0, () => console.log('ready'));
-      stopOnSignals(server, { before: () => console.log('before'), after: ${after}, log: ${log} }, { drainSeconds: 1, shutdownDeadlineSeconds: 1 });
+      const server = createServer(() => {
+        if (${isHeld}) {
+          console.log('ready');
+        }
+      }).listen(0, () => {
+        if (${isHeld}) {
+          get({ port: server.address().port }).on('error', () => {});
+        } else {
+          console.log('ready');
+        }
+      });
+      stopOnSignals(server, { before: ${before}, cutOff: ${cutOff}, after: ${after}, log: ${log} }, { drainSeconds: 0.2, shutdownDeadlineSeconds: 1 });
     `;
     const child = spawn(process.execPath, ['--input-type=module', '--experimental-strip-types', '-e', source]);
     let output = '';
@@ -300,14 +328,35 @@ describe('stopOnSignals, in a real process', () => {
   });
 
   it('logs to the console when given no log', async () => {
-    const { output } = await run('() => undefined', ['SIGTERM'], 'undefined');
+    const { output } = await run('() => undefined', ['SIGTERM'], { log: 'undefined' });
     expect(output).toContain('[server] stopped');
+  });
+
+  it('still drains and closes when before throws, then exits 1', async () => {
+    const { code, output } = await run("() => console.log('after')", ['SIGTERM'], {
+      before: "() => { throw new Error('no') }",
+    });
+    expect(code).toBe(1);
+    expect(output.replace(/\s+/g, ' ')).toContain(
+      'error [server] shutdown failed {"step":"before","error":"no"} after',
+    );
+  });
+
+  it('still closes when cutOff throws, then exits 1', async () => {
+    const { code, output } = await run("() => console.log('after')", ['SIGTERM'], {
+      cutOff: "() => { console.log('cutOff'); throw new Error('no') }",
+      isHeld: true,
+    });
+    expect(code).toBe(1);
+    expect(output.replace(/\s+/g, ' ')).toContain(
+      'cutOff error [server] shutdown failed {"step":"drain","error":"no"} after',
+    );
   });
 
   it('exits 1 when closing fails, hangs, or a second signal comes', async () => {
     const failed = await run("() => { throw new Error('no') }", ['SIGTERM']);
     expect(failed.code).toBe(1);
-    expect(failed.output).toContain('error [server] shutdown failed {"error":"no"}');
+    expect(failed.output).toContain('error [server] shutdown failed {"step":"after","error":"no"}');
     const hung = await run('() => new Promise(() => setInterval(() => {}, 1000))', ['SIGINT']);
     expect(hung.code).toBe(1);
     expect(hung.output).toContain('warn [server] shutdown took too long, exiting {"deadlineSeconds":1}');
