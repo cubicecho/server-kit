@@ -118,6 +118,9 @@ throttle({ limiter, ip: request.ip }, 'sign-in-magic-link', email);
 
 It counts by address and by account, each step on its own budget, and throws `TOO_MANY_REQUESTS` with `retryAfter`.
 
+- `createRateLimiter(overrides?)` replaces a member of `RATE_LIMIT_DEFAULTS` (`RateLimitSettings`): `maxAttempts` 5 per `windowMinutes` 15, and past `sweepAtKeys` 10,000 keys a hit sweeps out the spent ones.
+- The lifetimes are `AUTH_DEFAULTS` (`AuthSettings`): `sessionTtlDays` 30 for `authPreset`, `magicLinkTtlMinutes` 15 for `signInPlugins`, and `signInLinkTtlMinutes` 15 for `createSignInLink`.
+
 ## API keys
 
 Keys travel as `Authorization: Bearer <prefix>…`, the header sessions use, and each server has a prefix of its own. `x-api-key` is never read.
