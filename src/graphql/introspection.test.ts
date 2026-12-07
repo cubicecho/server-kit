@@ -9,6 +9,13 @@ const SCHEMA = getIntrospectionQuery();
 const ONE_TYPE = '{ __type(name: "Query") { name } }';
 const PERSON = 'person';
 
+/** Variables that don't coerce, each one hint away from a name in the schema. */
+const MISTYPED = [
+  { query: 'query ($s: Status) { todos(s: $s) }', variables: { s: 'ACTIVEX' }, hinted: /"ACTIVE"/ },
+  { query: 'query ($f: Filter) { todos(f: $f) }', variables: { f: { secretFeld: 1 } }, hinted: /secretField/ },
+  { query: 'subscription ($s: Status) { ticks(s: $s) }', variables: { s: 'ACTIVEX' }, hinted: /"ACTIVE"/ },
+];
+
 /** What a test's server hands Yoga. */
 type ServerContext = Record<string, unknown>;
 
@@ -16,19 +23,30 @@ type ServerContext = Record<string, unknown>;
  * A server that lets in whoever sends `x-who: person`.
  *
  * @param [options] - Replaces the gate's options.
- * @returns A function posting an operation, with an optional caller, and returning the JSON body.
+ * @returns A function posting an operation, with an optional caller and variables, and returning the JSON body.
  */
 function serve(options: IntrospectionGateOptions<ServerContext> = { allow: (r) => r.headers.get('x-who') === PERSON }) {
   const yoga = createYoga<ServerContext>({
-    schema: createSchema({ typeDefs: 'type Query { todos: String }', resolvers: { Query: { todos: () => 'x' } } }),
+    schema: createSchema({
+      typeDefs: `
+        enum Status { ACTIVE ARCHIVED }
+        input Filter { status: Status secretField: Int }
+        type Query { todos(s: Status, f: Filter): String }
+        type Subscription { ticks(s: Status): Int }
+      `,
+      resolvers: {
+        Query: { todos: () => 'x' },
+        Subscription: { ticks: { subscribe: async function* () {}, resolve: () => 1 } },
+      },
+    }),
     plugins: [useIntrospectionGate(options)],
     maskedErrors: false,
   });
-  return async (query: string, who?: string) => {
+  return async (query: string, who?: string, variables?: Record<string, unknown>) => {
     const response = await yoga.fetch('http://localhost/graphql', {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(who === undefined ? {} : { 'x-who': who }) },
-      body: JSON.stringify({ query }),
+      body: JSON.stringify({ query, variables }),
     });
     return response.json();
   };
@@ -101,8 +119,24 @@ describe('useIntrospectionGate', () => {
     }
   });
 
+  it('gives no hint from a variable that does not coerce, keeping the rest of the message', async () => {
+    const ask = serve();
+    for (const who of [undefined, PERSON]) {
+      for (const { query, variables, hinted } of MISTYPED) {
+        const [error] = (await ask(query, who, variables)).errors;
+        expect(error.message).toMatch(/^Variable "\$\w" /);
+        expect(error.message).not.toMatch(/Did you mean/);
+        expect(error.message).not.toMatch(hinted);
+        expect(error.locations).toEqual([{ line: 1, column: expect.any(Number) }]);
+      }
+    }
+  });
+
   it('keeps hints when suggestions is on', async () => {
     const ask = serve({ suggestions: true });
     expect((await ask('{ todoz }')).errors[0].message).toContain('Did you mean "todos"?');
+    for (const { query, variables, hinted } of MISTYPED) {
+      expect((await ask(query, undefined, variables)).errors[0].message).toMatch(hinted);
+    }
   });
 });

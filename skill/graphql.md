@@ -147,7 +147,7 @@ plugins: [
 - **A server with no people** (a service such as agent-router) leaves `allow` out, so nobody introspects in production, or lets in the one key its operators hold. Its clients are built from the schema file in the repo, not from a live server.
 - **`allow` returns false to refuse.** What it throws fails the request as the server's error, so a caller a server reads as nobody (two different keys, say) is caught there and answered `false`.
 - **It fails closed.** Every request not let in gets graphql-js's `NoSchemaIntrospectionCustomRule`: one with no query text (a persisted operation), and one over a WebSocket, which never has its parameters read. Add the rule in `onValidate` as the gate does, never with `setValidationFn`: Yoga's validation cache keys on the rules, which is what keeps a person's cached answer from a refused caller.
-- **No hints to a request not let in.** graphql-js answers `{ todoz }` with `Did you mean "todos"?`, which names fields one guess at a time. The gate takes the hint off. Only a document that could introspect is let in, so in production nobody gets hints; `suggestions: true` keeps them.
+- **No hints to a request not let in.** graphql-js answers `{ todoz }` with `Did you mean "todos"?`, which names fields one guess at a time, and a variable that doesn't coerce (`{ "s": "ACTIVEX" }`) with the enum values or input fields it was near. The gate takes the hint off both: validation's errors, and the errors execution returns for variables, subscriptions included. Only a document that could introspect is let in, so in production nobody gets hints; `suggestions: true` keeps them.
 - `/mcp` doesn't go through Yoga. Its tools are the operations it lists, and it has no introspection to gate.
 
 ## Testing errors and limits
