@@ -5,6 +5,7 @@ const INVALID = 'That input is not valid.';
 
 /** One thing a schema found wrong with a value. */
 export interface Issue {
+  /** What is wrong, for a person to read. */
   message: string;
   /** Where in the value it is, outermost key first. Empty, or missing, for the value itself. */
   path?: readonly PropertyKey[];

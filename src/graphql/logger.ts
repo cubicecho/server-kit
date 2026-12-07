@@ -3,6 +3,7 @@ import { Logger as YogaLogger } from 'graphql-yoga';
 import { consoleLogger, type LogFields, type Logger } from '../log/logger.ts';
 import { serializeError } from '../log/serialize.ts';
 
+/** What every line this logger writes starts with. */
 const TAG = '[graphql]';
 /** What Yoga logs a line with. */
 interface LineAttributes {
