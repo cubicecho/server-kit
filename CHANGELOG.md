@@ -1,3 +1,10 @@
+# [0.30.0](https://github.com/cubicecho/server-kit/compare/v0.29.0...v0.30.0) (2026-12-07)
+
+
+### Features
+
+* **discovery:** announce an OpenAI-compatible /v1 as _llm._tcp ([1bcd3be](https://github.com/cubicecho/server-kit/commit/1bcd3be87546f81bf5de11605f4285a3aef91396)), closes [#81](https://github.com/cubicecho/server-kit/issues/81)
+
 # [0.29.0](https://github.com/cubicecho/server-kit/compare/v0.28.3...v0.29.0) (2026-12-07)
 
 
