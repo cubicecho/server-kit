@@ -125,7 +125,8 @@ A door that is not a generated schema (ai-router's and agent-router's agents doo
 - **A 2025-era client on a stateless door** gets `elicitation/create` on the call's stream, and its answer and its cancel arrive on requests of their own, which a fresh server knows nothing of. The kit's `/mcp` has the pieces that match them; the code is in its page, `_agents/docs/07-mcp.md`. mcp-host's default `legacy: 'stateless'` has no stream to ask on, so a door that still asks 2025-era clients keeps its own per-POST transport for them.
 
 - **One `McpQuestions` and one `McpCalls` per door, made where the router is built**, never per request.
-- **The scope is the caller's key** (or whatever names who may answer). An answer or a cancel from another scope reaches nothing.
+- **An answer's scope is the caller's key** (or whatever names who may answer). An answer or a cancel from another scope reaches nothing.
+- **A call's scope is the client's connection where there is one**: its `Mcp-Session-Id`, falling back to the key. Clients number their own requests from 1, so two on one key both have a call 3, and `McpCalls` can't tell them apart: a cancel from either aborts both.
 - **The POST handler takes an answer before it builds a server**: `isJsonRpcResponse(body) && questions.answer(scope, body)`, then `202`.
 - **A question goes out only in a mode the client named** in its elicitation capability; any other is declined without being sent, as the spec says.
 - **Refuse before the server reads the request with `refuseJsonRpc`**: no key is a 401, with the door's challenge as its fourth argument (above), and a GET or DELETE on a stateless door is a 405.

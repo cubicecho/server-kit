@@ -71,11 +71,15 @@ export interface TrackedCall {
  * a fresh server knows nothing of, so the call is found again here. A client numbers its own requests, so each id is
  * read within a scope: the key or session the call came with.
  *
+ * Give each client a scope of its own: the session (a 2025-era client's `Mcp-Session-Id`) where there is one, rather
+ * than the key, which several clients may share. Calls that share a scope and an id can't be told apart, so a cancel
+ * reaches all of them.
+ *
  * This is for 2025-era clients. A 2026-07-28 client cancels a call by ending the HTTP request it was made on, which
  * aborts that request's own signal (`ctx.mcpReq.signal`).
  */
 export class McpCalls {
-  private readonly calls = new Map<string, AbortController>();
+  private readonly calls = new Map<string, Set<AbortController>>();
 
   /**
    * Starts tracking a call.
@@ -87,9 +91,13 @@ export class McpCalls {
   start(scope: string, requestId: RequestId): TrackedCall {
     const key = callKey(scope, requestId);
     const controller = new AbortController();
-    this.calls.set(key, controller);
+    const sharing = this.calls.get(key) ?? new Set<AbortController>();
+    sharing.add(controller);
+    this.calls.set(key, sharing);
     const end = () => {
-      if (this.calls.get(key) === controller) {
+      sharing.delete(controller);
+      const isLast = sharing.size === 0 && this.calls.get(key) === sharing;
+      if (isLast) {
         this.calls.delete(key);
       }
     };
@@ -97,7 +105,7 @@ export class McpCalls {
   }
 
   /**
-   * Cancels a call, as `notifications/cancelled` asks.
+   * Cancels a call, as `notifications/cancelled` asks: every call of that scope with that id.
    *
    * @param scope - Whose cancel it is.
    * @param [requestId] - The call's JSON-RPC id. A cancel without one reaches nothing.
@@ -106,7 +114,9 @@ export class McpCalls {
     if (requestId === undefined) {
       return;
     }
-    this.calls.get(callKey(scope, requestId))?.abort();
+    for (const controller of this.calls.get(callKey(scope, requestId)) ?? []) {
+      controller.abort();
+    }
   }
 }
 

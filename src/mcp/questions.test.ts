@@ -97,6 +97,22 @@ describe('McpCalls', () => {
     calls.cancel(SCOPE, 2);
     expect(next.signal.aborted).toBe(false);
   });
+
+  it('reaches every call that shares a scope and an id, however they end', () => {
+    const calls = new McpCalls();
+    const first = calls.start(SCOPE, 3);
+    const second = calls.start(SCOPE, 3);
+    calls.cancel(SCOPE, 3);
+    expect([first.signal.aborted, second.signal.aborted]).toEqual([true, true]);
+    const early = calls.start(SCOPE, 4);
+    const late = calls.start(SCOPE, 4);
+    early.end();
+    calls.cancel(SCOPE, 4);
+    expect(late.signal.aborted).toBe(true);
+    late.end();
+    const after = calls.start(SCOPE, 4);
+    expect(after.signal.aborted).toBe(false);
+  });
 });
 
 describe('a stateless door, through a real 2025-era client', () => {
