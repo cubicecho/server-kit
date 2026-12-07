@@ -31,6 +31,9 @@ const PRIVATE_IPV4: readonly { first: number; low: number; high: number }[] = [
 /** The query parameters postgres-js takes a TLS choice from: `sslmode` is read as `ssl`. */
 const SSL_PARAMETERS: readonly string[] = ['sslmode', 'ssl'];
 
+/** The TLS settings with which postgres-js may connect in the clear: it tries TLS, and goes on without it. */
+const OPPORTUNISTIC_SSL: ReadonlySet<unknown> = new Set(['prefer', 'allow', 'disable']);
+
 /**
  * Whether a host is this machine or on a private network.
  *
@@ -101,7 +104,8 @@ function readOrNull(url: string): ConnectionString | null {
  *
  * @param url - The connection string.
  * @returns true when any host the driver tries is neither private nor a unix socket, and when the driver cannot read
- *   the string. false when every host is private, and when the query sets its own non-empty `sslmode` or `ssl`.
+ *   the string. false when every host is private, when the query sets its own non-empty `sslmode` or `ssl`, and when
+ *   the driver already insists on TLS (`require`, `verify-full`, a certificate), from the URL or `PGSSLMODE`.
  */
 export function requiresSsl(url: string): boolean {
   const connection = readOrNull(url);
@@ -110,6 +114,12 @@ export function requiresSsl(url: string): boolean {
     return true;
   }
   const { options, query } = connection;
+  // TLS the driver already insists on, from the query or PGSSLMODE, is left alone: `require` in its place turns off
+  // certificate checks, a downgrade from `verify-full`.
+  const isEncrypted = Boolean(options.ssl) && OPPORTUNISTIC_SSL.has(options.ssl) === false;
+  if (isEncrypted) {
+    return false;
+  }
   // An explicit choice is the operator's. postgres-js reads both keys exactly as written, and ignores an empty one.
   const statesSsl = SSL_PARAMETERS.some((name) => (query.get(name) ?? '') !== '');
   if (statesSsl) {
