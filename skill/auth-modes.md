@@ -19,6 +19,8 @@ How a server offers `secure`, `trusted` and `off` with `/auth-mode`, read from i
 - **A multi-user server offers only `secure`** (ravocal): `offered: [AuthMode.Secure]`, and any other value refuses to boot.
 - **`trusted` opens a pairing window**: for 10 minutes after boot, while no provider is paired and there is no account, anyone on a private address may pair one (see [The pairing window](#the-pairing-window)).
 
+**What `trusted` trusts.** For 10 minutes after boot, anyone on the LAN can pair a provider and, by signing in through it, become the owner. A provider paired in that window stays paired, and since accounts are linked by email, it can sign in as any account whose email it vouches for. That is the trust `trusted` places in the LAN, by design. If the network isn't trusted, run `secure`.
+
 ## Reading the mode
 
 In `config.ts` or `index.ts`, never in the kit:

@@ -15,6 +15,8 @@
 | `trusted` | Required | Fine | Refused (401), but `server/discover` is answered while the server announces on the LAN | Loopback and private only |
 | `off` | None: a call without one acts as the owner | Fine | Answered | Loopback and private only; refuses to boot on a public bind or a public `serverUrl` |
 
+**What `trusted` trusts.** For 10 minutes after boot, anyone on the LAN can pair a provider and, by signing in through it, become the owner. A provider paired in that window stays paired, and since accounts are linked by email, it can sign in as any account whose email it vouches for. That is the trust `trusted` places in the LAN, by design. If the network isn't trusted, run `secure`.
+
 ## Boot
 
 ```ts
