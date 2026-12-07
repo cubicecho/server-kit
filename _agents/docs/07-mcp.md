@@ -127,8 +127,9 @@ Only `createMcpHttpHandler` answers `server/discover`: the SDK installs its hand
 
 ```ts
 import { isLegacyRequest, LegacyServing } from '@cubicecho/mcp-host';
-import { protectedResourceMetadataUrl } from '@cubicecho/server-kit/http';
-import { createMcpHttpHandler, createMcpServer, isDiscoverRequest, refuseJsonRpc } from '@cubicecho/server-kit/mcp';
+import { AuthMode } from '@cubicecho/server-kit/auth-mode';
+import { protectedResourceMetadataUrl, toHeaders } from '@cubicecho/server-kit/http';
+import { createMcpHttpHandler, createMcpServer, isKeylessDiscover, refuseJsonRpc } from '@cubicecho/server-kit/mcp';
 
 const modern = createMcpHttpHandler(
   createMcpServer({ name: 'agents', version: version(), capabilities: { tools: {} }, register }),
@@ -138,21 +139,15 @@ const modern = createMcpHttpHandler(
 const MCP_CHALLENGE = { resourceMetadata: protectedResourceMetadataUrl(`${serverUrl()}/mcp`), scopes: ['agents'] };
 
 router.post('/', express.json({ limit: HTTP_DEFAULTS.bodyLimit }), async (request, response) => {
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(request.headers)) {
-    if (typeof value === 'string') {
-      headers.set(name, value);
-    }
-  }
-  const asked = new Request(new URL(request.originalUrl, 'http://door'), { method: request.method, headers });
-  const isLegacy = await isLegacyRequest(asked, request.body);
-  const isKeyless = authMode === 'trusted' && announcing() && isLegacy === false && isDiscoverRequest(request.body);
+  const isKeyless = authMode === AuthMode.Trusted && announcing() && (await isKeylessDiscover(request));
   const isAllowed = keyOf(request) !== undefined || isKeyless;
   if (isAllowed === false) {
     refuseJsonRpc(response, HttpStatus.Unauthorized, 'Send a workspace key.', MCP_CHALLENGE);
     return;
   }
-  if (isLegacy) {
+  const headers = toHeaders(request.headers);
+  const asked = new Request(new URL(request.originalUrl, 'http://door'), { method: request.method, headers });
+  if (await isLegacyRequest(asked, request.body)) {
     // …the answers, then a fresh server and NodeStreamableHTTPServerTransport, as above.
     return;
   }
