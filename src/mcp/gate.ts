@@ -18,15 +18,15 @@ import {
 /** What a client is told when the gate could not check its credential. Never the cause, which is logged. */
 const CHECK_FAILED = 'Could not check the credential. Try again.';
 
-/** What `createDiscoverGate` decides with. */
-export interface DiscoverGateOptions {
+/** What `createMcpGate` decides with. */
+export interface McpGateOptions {
   /** The server's mode. */
   authMode: AuthMode;
   /** Whether the server is announcing itself on the LAN right now: the same switch it gives `createLanAdvertiser`. */
   isAnnouncing: () => boolean;
   /**
    * Whether a request's credential is a valid caller's, such as `(await contextFor(headers, ip)).userId !== null`.
-   * Read only for a `server/discover` that carries one.
+   * Read only for a request that carries one.
    */
   isCaller: (headers: Headers, ip?: string) => Promise<boolean>;
   /** What a refused client is told, such as `Send Authorization: Bearer notes_….`. */
@@ -55,21 +55,24 @@ export interface DiscoverGateOptions {
 }
 
 /**
- * Builds the check in front of a generated `/mcp` door for `server/discover`, which the SDK answers before
- * `contextFromRequest` runs, so without it the door answers anyone.
+ * Builds the key check in front of a generated `/mcp` door. The door reads its context only when a tool is called, so
+ * without it `initialize`, `tools/list` and `server/discover` are answered for anyone, and the tool list names every
+ * table and field the schema serves.
  *
- * - A request that is not `server/discover` passes: the door's context checks it.
- * - `off`: a keyless one passes; one with a credential passes only when `isCaller` says it is valid.
- * - `trusted`: a modern one (mcp-host's `isKeylessDiscover`) passes while `isAnnouncing()`, with or without a
- *   credential, since it is answered the same either way.
- * - Otherwise a valid credential passes, and the rest get a 401 in JSON-RPC's envelope, with the challenge.
+ * - `secure` and `trusted`: every request needs a valid credential, whatever its method (GET and DELETE too), and a
+ *   batch is judged as one request.
+ * - `trusted`: the one exception is a modern `server/discover` (mcp-host's `isKeylessDiscover`), which passes while
+ *   `isAnnouncing()`, with or without a credential, since it is answered the same either way.
+ * - `off`: everything passes, but a `server/discover` with a credential passes only when `isCaller` says it is valid.
+ *   The context checks a credential sent with anything else.
+ * - The rest get a 401 in JSON-RPC's envelope, with the challenge.
  *
  * Its answers carry the request's id. A check that throws is logged and answered with a 500 in the same envelope.
  *
  * @param options - The mode, the announcing switch, the credential check, the refusal and where a failure goes.
  * @returns Middleware for the route, after `express.json()`: `app.all('/mcp', express.json(…), gate, handler)`.
  */
-export function createDiscoverGate({
+export function createMcpGate({
   authMode,
   isAnnouncing,
   isCaller,
@@ -78,9 +81,9 @@ export function createDiscoverGate({
   cookiePrefix,
   isCredentialed = (headers) => hasCredential(headers, cookiePrefix),
   log = consoleLogger,
-}: DiscoverGateOptions): RequestHandler {
+}: McpGateOptions): RequestHandler {
   /**
-   * Says whether a `server/discover` may reach the door.
+   * Says whether a request may reach the door.
    *
    * @param req - The request.
    * @returns true when it passes.
@@ -89,22 +92,18 @@ export function createDiscoverGate({
     const headers = toHeaders(req.headers);
     const credentialed = isCredentialed(headers);
     const isOpen =
-      (authMode === AuthMode.Off && credentialed === false) ||
+      (authMode === AuthMode.Off && (credentialed === false || isDiscoverRequest(req.body) === false)) ||
       (authMode === AuthMode.Trusted && isAnnouncing() && (await isKeylessDiscover(req)));
     return isOpen || (credentialed && (await isCaller(headers, req.ip)));
   };
 
   return async (req, res, next) => {
-    if (isDiscoverRequest(req.body) === false) {
-      next();
-      return;
-    }
     const id = jsonRpcIdOf(req.body);
     let passes: boolean;
     try {
       passes = await isPassing(req);
     } catch (error) {
-      log.error('[mcp] server/discover: the credential check failed', { error: serializeError(error) });
+      log.error('[mcp] the credential check failed', { error: serializeError(error) });
       answerJsonRpcError(
         res,
         HttpStatus.InternalServerError,
@@ -120,3 +119,9 @@ export function createDiscoverGate({
     refuseJsonRpc(res, HttpStatus.Unauthorized, message, authMode === AuthMode.Off ? undefined : challenge, id);
   };
 }
+
+/** @deprecated Renamed `McpGateOptions`: the gate guards every request now, not only `server/discover`. */
+export type DiscoverGateOptions = McpGateOptions;
+
+/** @deprecated Renamed `createMcpGate`: the gate guards every request now, not only `server/discover`. */
+export const createDiscoverGate = createMcpGate;

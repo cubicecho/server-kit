@@ -15,9 +15,12 @@ import { recordingLogger } from '../log/recorder.fixture.ts';
 import {
   contextFromRequest,
   createDiscoverGate,
+  createMcpGate,
   isKeylessDiscover,
   JSON_RPC_INTERNAL_ERROR,
+  JSON_RPC_REFUSED,
   MODERN_PROTOCOL_VERSION,
+  SUPPORTED_PROTOCOL_VERSIONS,
   toolOptions,
 } from './index.ts';
 
@@ -90,7 +93,7 @@ async function door(authMode: AuthMode, isAnnouncing = false): Promise<string> {
   const address = server.address();
   const port = typeof address === 'object' && address !== null ? address.port : 0;
   const url = `http://127.0.0.1:${port}/mcp`;
-  const gate = createDiscoverGate({
+  const gate = createMcpGate({
     authMode,
     isAnnouncing: () => isAnnouncing,
     isCaller: async (headers) => (await contextFor(headers)).user !== null,
@@ -220,7 +223,7 @@ describe('a keyless server/discover', () => {
   it('answers in JSON-RPC, and logs why, when the credential check fails', async () => {
     const log = recordingLogger();
     const app = express();
-    const gate = createDiscoverGate({
+    const gate = createMcpGate({
       authMode: AuthMode.Secure,
       isAnnouncing: () => false,
       isCaller: async () => {
@@ -248,9 +251,13 @@ describe('a keyless server/discover', () => {
     expect(text).not.toContain('db.internal');
     expect(JSON.parse(text)).toMatchObject({ jsonrpc: '2.0', id: 4, error: { code: JSON_RPC_INTERNAL_ERROR } });
     expect(log.lines).toEqual([
-      expect.objectContaining({ level: 'error', message: '[mcp] server/discover: the credential check failed' }),
+      expect.objectContaining({ level: 'error', message: '[mcp] the credential check failed' }),
     ]);
     expect(log.lines[0]?.fields?.error).toMatchObject({ message: 'database down at db.internal' });
+  });
+
+  it('is still built by createDiscoverGate, the old name', () => {
+    expect(createDiscoverGate).toBe(createMcpGate);
   });
 });
 
@@ -279,5 +286,194 @@ describe('isKeylessDiscover', () => {
     expect(await isKeylessDiscover({ method: 'POST', url: '/mcp', headers: {}, body: initialize } as never)).toBe(
       false,
     );
+  });
+});
+
+/** How a client reports a refusal: modern clients name the status, 2025-era ones quote the gate's message. */
+const REFUSED = /401|Unauthorized|Send Authorization/i;
+
+/** What a raw MCP request sends besides its body. */
+const POST_HEADERS = { 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
+
+/** A 2025-era protocol version the door speaks. */
+const LEGACY_VERSION = SUPPORTED_PROTOCOL_VERSIONS.find((version) => version !== MODERN_PROTOCOL_VERSION);
+
+/** The `_meta` a modern request carries. */
+const MODERN_META = {
+  'io.modelcontextprotocol/protocolVersion': MODERN_PROTOCOL_VERSION,
+  'io.modelcontextprotocol/clientInfo': { name: 'probe', version: '1' },
+  'io.modelcontextprotocol/clientCapabilities': {},
+};
+
+/** A raw request to the door: its name in a test, how it is sent, and the id its answer should carry. */
+interface RawRequest {
+  name: string;
+  method: string;
+  headers: Record<string, string>;
+  body?: unknown;
+  id: number | null;
+}
+
+/**
+ * Builds a POST on the modern era.
+ *
+ * @param method - The JSON-RPC method.
+ * @param id - Its id, or null for a notification.
+ * @returns The request.
+ */
+function modernPost(method: string, id: number | null): RawRequest {
+  const body = { jsonrpc: '2.0', method, params: { _meta: MODERN_META }, ...(id === null ? {} : { id }) };
+  const headers = { ...POST_HEADERS, 'mcp-protocol-version': MODERN_PROTOCOL_VERSION, 'mcp-method': method };
+  return { name: `a modern ${method}`, method: 'POST', headers, body, id };
+}
+
+/** Every kind of request a client may send the door on either era, besides `server/discover`. */
+const REQUESTS: RawRequest[] = [
+  {
+    name: 'a 2025-era initialize',
+    method: 'POST',
+    headers: POST_HEADERS,
+    body: {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: LEGACY_VERSION, capabilities: {}, clientInfo: { name: 'probe', version: '1' } },
+    },
+    id: 1,
+  },
+  {
+    name: 'a 2025-era tools/list',
+    method: 'POST',
+    headers: POST_HEADERS,
+    body: { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} },
+    id: 2,
+  },
+  {
+    name: 'a 2025-era notification',
+    method: 'POST',
+    headers: POST_HEADERS,
+    body: { jsonrpc: '2.0', method: 'notifications/initialized' },
+    id: null,
+  },
+  {
+    name: 'a batch',
+    method: 'POST',
+    headers: POST_HEADERS,
+    body: [{ jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} }],
+    id: null,
+  },
+  modernPost('tools/list', 4),
+  modernPost('tools/call', 5),
+  modernPost('notifications/cancelled', null),
+  { name: 'a GET', method: 'GET', headers: { accept: 'text/event-stream' }, id: null },
+  { name: 'a DELETE', method: 'DELETE', headers: {}, id: null },
+];
+
+/**
+ * Sends a raw request to the door.
+ *
+ * @param url - The door.
+ * @param request - What to send.
+ * @param [authorization] - The Authorization header, if any.
+ * @returns The answer.
+ */
+function send(url: string, request: RawRequest, authorization?: string): Promise<Response> {
+  const headers = authorization === undefined ? request.headers : { ...request.headers, authorization };
+  const body = request.body === undefined ? undefined : JSON.stringify(request.body);
+  return fetch(url, { method: request.method, headers, body });
+}
+
+describe('every request', () => {
+  it.each(REQUESTS)('is refused without a key in secure, with the challenge and its id: $name', async (request) => {
+    const answer = await send(await door(AuthMode.Secure, true), request);
+    expect(answer.status).toBe(HttpStatus.Unauthorized);
+    expect(answer.headers.get('www-authenticate')).toMatch(/^Bearer resource_metadata="/);
+    const text = await answer.text();
+    expect(text).not.toContain('whoami');
+    expect(JSON.parse(text)).toMatchObject({ jsonrpc: '2.0', id: request.id, error: { code: JSON_RPC_REFUSED } });
+  });
+
+  it.each(REQUESTS)('is refused with a bad key in secure: $name', async (request) => {
+    const answer = await send(await door(AuthMode.Secure), request, `Bearer ${PREFIX}bad`);
+    expect(answer.status).toBe(HttpStatus.Unauthorized);
+  });
+
+  it.each(REQUESTS)('reaches the door with a valid key in secure: $name', async (request) => {
+    const answer = await send(await door(AuthMode.Secure), request, `Bearer ${KEY}`);
+    expect(answer.status).not.toBe(HttpStatus.Unauthorized);
+  });
+
+  it.each(REQUESTS)('is refused without a key in trusted, even while announcing: $name', async (request) => {
+    const answer = await send(await door(AuthMode.Trusted, true), request);
+    expect(answer.status).toBe(HttpStatus.Unauthorized);
+    expect(answer.headers.get('www-authenticate')).toMatch(/^Bearer resource_metadata="/);
+  });
+
+  it.each(REQUESTS)('reaches the door with a valid key in trusted: $name', async (request) => {
+    const answer = await send(await door(AuthMode.Trusted, true), request, `Bearer ${KEY}`);
+    expect(answer.status).not.toBe(HttpStatus.Unauthorized);
+  });
+
+  it.each(REQUESTS)('reaches the door without a key in off, with no challenge: $name', async (request) => {
+    const answer = await send(await door(AuthMode.Off), request);
+    expect(answer.status).not.toBe(HttpStatus.Unauthorized);
+    expect(answer.headers.get('www-authenticate')).toBeNull();
+  });
+});
+
+describe.each(ERAS)('a real client on the $era era', ({ era, mode }) => {
+  /**
+   * Makes a client that is not connected yet.
+   *
+   * @returns The client.
+   */
+  const client = () => new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode } });
+
+  /**
+   * Makes the transport to a door.
+   *
+   * @param url - The door.
+   * @param [headers] - What the client sends with every request.
+   * @returns The transport.
+   */
+  const transport = (url: string, headers: Record<string, string> = {}) =>
+    new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } });
+
+  it('cannot connect without a key in secure, even while announcing', async () => {
+    const keyless = client();
+    try {
+      await expect(keyless.connect(transport(await door(AuthMode.Secure, true)))).rejects.toThrow(REFUSED);
+    } finally {
+      await keyless.close();
+    }
+  });
+
+  it('lists and calls tools with a key in secure', async () => {
+    const keyed = client();
+    try {
+      await keyed.connect(transport(await door(AuthMode.Secure), { authorization: `Bearer ${KEY}` }));
+      expect(keyed.getProtocolEra()).toBe(era);
+      expect((await keyed.listTools()).tools.map(({ name }) => name)).toEqual(['whoami']);
+      expect(JSON.stringify((await keyed.callTool({ name: 'whoami', arguments: {} })).content)).toContain('alice');
+    } finally {
+      await keyed.close();
+    }
+  });
+
+  it('cannot list tools without a key in trusted, even while announcing', async () => {
+    const keyless = client();
+    const connecting = keyless.connect(transport(await door(AuthMode.Trusted, true)));
+    try {
+      // A modern client's server/discover is answered keylessly while announcing, so it connects; a 2025-era one is
+      // refused at initialize. Either way it learns nothing of the tools.
+      if (era === ProtocolEra.Modern) {
+        await connecting;
+        await expect(keyless.listTools()).rejects.toThrow(REFUSED);
+      } else {
+        await expect(connecting).rejects.toThrow(REFUSED);
+      }
+    } finally {
+      await keyless.close();
+    }
   });
 });

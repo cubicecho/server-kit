@@ -40,7 +40,7 @@ export interface LanAdvertisement {
   mcpPath?: string;
   /**
    * Names of the headers the MCP door needs before it serves a call, such as `['Authorization']`. Never their values.
-   * In `trusted`, while announcing, `server/discover` needs none of them (`createDiscoverGate` in `/mcp`).
+   * In `trusted`, while announcing, `server/discover` needs none of them (`createMcpGate` in `/mcp`).
    */
   mcpRequiredHeaders?: string[];
   /**
