@@ -13,6 +13,19 @@ describe('requiresSsl', () => {
     expect(requiresSsl('postgres://u:p@db.example.com:5432/ethos?x=1&sslmode=disable')).toBe(false);
   });
 
+  it('leaves the decision alone for ssl, which postgres-js reads as it reads sslmode', () => {
+    expect(requiresSsl('postgres://u:p@db.example.com:5432/ethos?ssl=require')).toBe(false);
+  });
+
+  it('reads sslmode from the query, never from the password', () => {
+    expect(requiresSsl('postgres://u:a&sslmode=disable@db.example.com/app')).toBe(true);
+    expect(requiresSsl('postgres://u:a%3Fssl=disable@db.example.com/app')).toBe(true);
+  });
+
+  it('forces TLS when the query names sslmode in a case the driver does not read', () => {
+    expect(requiresSsl('postgres://u:p@db.example.com/app?SSLMODE=disable')).toBe(true);
+  });
+
   it('reads the host out of the URL rather than the string', () => {
     // The userinfo sits exactly where a naive prefix match looks for the host.
     expect(requiresSsl('postgres://postgres:localhost@db.example.com:5432/ethos')).toBe(true);

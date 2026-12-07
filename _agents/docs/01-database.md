@@ -30,5 +30,5 @@ await migrate(db, { migrationsFolder: 'drizzle' });
 - `log` is a `Logger` (11-log.md), `consoleLogger` unless given. A retry is a `warn` with `code` and `delayMs`, a database it created an `info` with `database`.
 - `connectTimeoutMs`, `firstRetryDelayMs`, `maxRetryDelayMs` and `retryBackoffFactor` override `DATABASE_DEFAULTS`.
 - Any other error is the driver's own, such as a wrong password. Let it surface.
-- `requiresSsl(url)` is false for a private host and for a URL with its own `sslmode`.
+- `requiresSsl(url)` is false for a private host and for a URL whose query sets `sslmode` or `ssl`, which postgres-js reads alike, as written in lowercase. It reads the parsed query, so a password holding `&sslmode=` changes nothing. `connectionOptions(url, isProduction)` passes `ssl: 'require'` only when it is true, so it never overrides the URL's own choice.
 - `isPrivateHost(hostname)` is what it asks: true for `localhost`, a dotless name (a compose service), a private-use suffix such as `.local` or `.internal`, and a loopback, private or link-local IPv4 or IPv6 address. Pass the URL's `hostname`, lowercased and without IPv6 brackets.
