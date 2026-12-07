@@ -93,6 +93,7 @@ refuseJsonRpc(response, HttpStatus.Unauthorized, `Send Authorization: Bearer ${A
 
 - drizzle-graphql's `limits` live in the resolvers, so `OPERATION_LIMIT_DEFAULTS.defaultPageSize` and `maxPageSize` hold here as on `/graphql`.
 - graphql-mcp builds each tool's selection itself, and `selectionDepth` keeps it shallow. An agent can't send its own document, so there is no depth or alias attack.
+- An interface return selects its own fields, plus an inline fragment per implementation for the fields that implementation adds (graphql-mcp 4.2). Past 8 implementations (graphql-mcp's `TOOL_DEFAULTS.maxImplementations`) it selects its own fields only: what the implementations add is missing from the answer without an error, and the tool's description says so. Give a wide interface a hand-written field or a narrower tool.
 - `HTTP_DEFAULTS.bodyLimit`, above.
 
 **Don't raise `selectionDepth` to make up for a missing field**: add a hand-written field or a narrower tool. The exception is a derived field that is an object, such as ethos's `Habit.current`: depth 1 drops it, so ethos passes 2, as a member of its own override group with that reason.
