@@ -60,6 +60,41 @@ describe('McpQuestions', () => {
     expect(await questions.ask('run', SCOPE, QUESTION, stop.signal)).toEqual(DECLINED);
   });
 
+  it('rejects a question it could not send, and stops waiting for it', async () => {
+    const questions = new McpQuestions();
+    questions.follow(
+      'run',
+      () => {
+        throw new Error('stream closed');
+      },
+      new AbortController().signal,
+    );
+    await expect(questions.ask('run', SCOPE, QUESTION, new AbortController().signal)).rejects.toThrow('stream closed');
+    expect(questions.isAsking('run')).toBe(false);
+  });
+
+  it('rejects each waiting question a new follower could not send, and still sends the rest', async () => {
+    const questions = new McpQuestions();
+    const first = questions.ask('run', SCOPE, QUESTION, new AbortController().signal);
+    const second = questions.ask('run', SCOPE, QUESTION, new AbortController().signal);
+    const sent: string[] = [];
+    questions.follow(
+      'run',
+      (id) => {
+        if (sent.length === 0) {
+          sent.push('');
+          throw new Error('stream closed');
+        }
+        sent.push(id);
+      },
+      new AbortController().signal,
+    );
+    await expect(first).rejects.toThrow('stream closed');
+    expect(questions.answer(SCOPE, response(sent[1], { action: 'accept', content: { name: 'x' } }))).toBe(true);
+    expect(await second).toEqual({ action: 'accept', content: { name: 'x' } });
+    expect(questions.isAsking('run')).toBe(false);
+  });
+
   it('stops sending to a follower whose request ended', () => {
     const questions = new McpQuestions();
     const sent: string[] = [];

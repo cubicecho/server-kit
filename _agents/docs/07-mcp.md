@@ -116,7 +116,7 @@ router.all('/', (_request, response) => refuseJsonRpc(response, HttpStatus.Metho
 ```
 
 - `isJsonRpcResponse(body)` is a JSON-RPC result or error response, and narrows the body to `JSONRPCResponse`, which `answer(scope, body)` takes.
-- `ask(askerId, scope, question, signal)` waits for the answer. A question asked before anyone follows the asker is sent when one does, so a task's `tasks/result` can pick it up later.
+- `ask(askerId, scope, question, signal)` waits for the answer. A question asked before anyone follows the asker is sent when one does, so a task's `tasks/result` can pick it up later. A `send` that throws rejects that question's `ask` with what it threw, and the question is no longer open; the other questions are still sent.
 - An answer is taken only within the scope it was asked in, so one key can't answer another's question. An error, a malformed result or an aborted signal is the `declined` answer.
 - `isAsking(askerId)` says whether one of its questions is open: a task's status is `input_required` then.
 - A question is the spec's `ElicitRequest['params']` (exported as `Question`), and an answer its `ElicitResult`, checked against the spec's schema. An answer that doesn't parse is `{ action: 'decline' }`.
