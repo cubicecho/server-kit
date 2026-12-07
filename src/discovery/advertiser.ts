@@ -99,6 +99,7 @@ const announceMcp: Announce = async (announcement) => {
  * door is kept in step the same way without loading mcp-discovery until it starts.
  *
  * @param deps - The server's switch and log.
+ * @param isClosed - Whether the server's advertiser has been closed, after which nothing is announced.
  * @param type - This type: its label for the log, whether the server has it, what to announce and how.
  * @param type.label - Put before each log line, so the two types' lines can be told apart.
  * @param type.isServed - Whether the server serves this type at all.
@@ -108,6 +109,7 @@ const announceMcp: Announce = async (announcement) => {
  */
 function typeAdvertiser(
   deps: LanAdvertiserDeps,
+  isClosed: () => boolean,
   type: { label: string; isServed: () => boolean; options: () => Announcement; start: Announce },
 ): Advertiser {
   const { log = consoleLogger } = deps;
@@ -115,19 +117,22 @@ function typeAdvertiser(
   // The advertiser reports a failed start as a bare line, so the start below keeps the error for that line.
   let failure: { error: unknown } | null = null;
   return createGraphqlAdvertiser({
-    isWanted: () => deps.isWanted() && type.isServed(),
+    isWanted: () => isClosed() === false && deps.isWanted() && type.isServed(),
     options: () => ({
       ...type.options(),
       onError: (error) =>
-        log.warn(`${type.label}: LAN discovery: ${error.message}`, { ...fields, error: serializeError(error) }),
+        log.warn(`${type.label}: LAN discovery: the responder failed`, { ...fields, error: serializeError(error) }),
     }),
     log: (message) => {
-      const line = `${type.label}: ${message}`;
       if (failure === null) {
-        log.info(line, fields);
+        log.info(`${type.label}: ${message}`, fields);
         return;
       }
-      log.warn(line, { ...fields, error: serializeError(failure.error) });
+      // Its line quotes the error's message; the error goes in the fields instead, through serializeError.
+      log.warn(`${type.label}: LAN discovery: could not advertise`, {
+        ...fields,
+        error: serializeError(failure.error),
+      });
       failure = null;
     },
     start: async (announcement) => {
@@ -151,10 +156,13 @@ function typeAdvertiser(
  *
  * @remarks
  * Both announcements go out under one instance name and port, through the one mDNS responder the discovery packages
- * share. One that fails is logged and the server carries on; the next `sync` tries again.
+ * share. One that fails is logged and the server carries on; the next `sync` tries again. Once closed it announces
+ * nothing again: a `sync` after `close` stops what is left and starts nothing.
  */
 export function createLanAdvertiser(deps: LanAdvertiserDeps): Advertiser {
-  const graphql = typeAdvertiser(deps, {
+  let hasClosed = false;
+  const isClosed = (): boolean => hasClosed;
+  const graphql = typeAdvertiser(deps, isClosed, {
     label: 'GraphQL',
     isServed: () => true,
     options: () => {
@@ -163,7 +171,7 @@ export function createLanAdvertiser(deps: LanAdvertiserDeps): Advertiser {
     },
     start: deps.announce?.graphql ?? advertiseGraphql,
   });
-  const mcp = typeAdvertiser(deps, {
+  const mcp = typeAdvertiser(deps, isClosed, {
     label: 'MCP',
     isServed: () => deps.options().mcpPath !== undefined,
     options: () => {
@@ -178,6 +186,7 @@ export function createLanAdvertiser(deps: LanAdvertiserDeps): Advertiser {
       await Promise.all([graphql.sync(), mcp.sync()]);
     },
     close: async () => {
+      hasClosed = true;
       await Promise.all([graphql.close(), mcp.close()]);
     },
   };

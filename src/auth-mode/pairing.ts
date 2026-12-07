@@ -9,6 +9,8 @@ import { AuthMode } from './mode.ts';
 interface Caller {
   /** The client's address, or undefined when it has none. */
   ip: string | undefined;
+  /** Whether its `run` has settled, after which it is never admitted again. */
+  isSettled: boolean;
 }
 
 /** What `createPairingWindow` decides with. */
@@ -37,8 +39,13 @@ export interface PairingWindow {
    * Runs something as a caller from this address. `isAdmitted` answers for them inside it, however deep. A caller it
    * admits holds the window until `run` settles, and nobody else is admitted meanwhile.
    *
+   * `run` returns the whole of the work, as a promise that settles when it is done: once it has settled, the caller is
+   * refused, so work it left running (a callback such as Express's `next`, a promise nobody awaits) is never admitted.
+   * A `run` that never settles holds the window until it shuts.
+   *
    * @param ip - The client's address, as the context factory got it (`req.ip`, which honors `trust proxy`).
    * @param run - What to run.
+   * @returns What `run` returned.
    */
   as<Result>(ip: string | undefined, run: () => Result): Result;
   /**
@@ -82,18 +89,23 @@ export function createPairingWindow(
     if (current === undefined || isWithin === false || ip === undefined || isPrivateAddress(ip) === false) {
       return false;
     }
+    // Work its run left behind would otherwise take the window after the release, with nothing left to give it back.
+    if (current.isSettled) {
+      return false;
+    }
     const isHeldByAnother = holder !== null && holder !== current;
     if (isHeldByAnother) {
       return false;
     }
     holder = current;
     isShut = (await isPaired()) || (await hasAccounts());
-    return isShut === false;
+    return isShut === false && current.isSettled === false;
   };
 
   const as = <Result>(ip: string | undefined, run: () => Result): Result => {
-    const current: Caller = { ip };
+    const current: Caller = { ip, isSettled: false };
     const release = (): void => {
+      current.isSettled = true;
       if (holder === current) {
         holder = null;
       }

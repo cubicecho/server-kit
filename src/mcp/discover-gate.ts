@@ -1,11 +1,22 @@
 import { isKeylessDiscover } from '@cubicecho/mcp-host';
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
 import { hasCredential } from '../auth-mode/context.ts';
 import { AuthMode } from '../auth-mode/mode.ts';
 import { toHeaders } from '../http/headers.ts';
 import type { BearerChallenge } from '../http/protected-resource.ts';
 import { HttpStatus } from '../http/status.ts';
-import { isDiscoverRequest, refuseJsonRpc } from './json-rpc.ts';
+import { consoleLogger, type Logger } from '../log/logger.ts';
+import { serializeError } from '../log/serialize.ts';
+import {
+  answerJsonRpcError,
+  isDiscoverRequest,
+  JSON_RPC_INTERNAL_ERROR,
+  jsonRpcIdOf,
+  refuseJsonRpc,
+} from './json-rpc.ts';
+
+/** What a client is told when the gate could not check its credential. Never the cause, which is logged. */
+const CHECK_FAILED = 'Could not check the credential. Try again.';
 
 /** What `createDiscoverGate` decides with. */
 export interface DiscoverGateOptions {
@@ -35,6 +46,12 @@ export interface DiscoverGateOptions {
    * @defaultValue `hasCredential` from `/auth-mode`, with `cookiePrefix`
    */
   isCredentialed?: (headers: Headers) => boolean;
+  /**
+   * Told why a check failed (`error`), when `isCaller` or the keyless check throws.
+   *
+   * @defaultValue `consoleLogger`
+   */
+  log?: Logger;
 }
 
 /**
@@ -47,7 +64,9 @@ export interface DiscoverGateOptions {
  *   credential, since it is answered the same either way.
  * - Otherwise a valid credential passes, and the rest get a 401 in JSON-RPC's envelope, with the challenge.
  *
- * @param options - The mode, the announcing switch, the credential check and the refusal.
+ * Its answers carry the request's id. A check that throws is logged and answered with a 500 in the same envelope.
+ *
+ * @param options - The mode, the announcing switch, the credential check, the refusal and where a failure goes.
  * @returns Middleware for the route, after `express.json()`: `app.all('/mcp', express.json(…), gate, handler)`.
  */
 export function createDiscoverGate({
@@ -58,21 +77,46 @@ export function createDiscoverGate({
   challenge,
   cookiePrefix,
   isCredentialed = (headers) => hasCredential(headers, cookiePrefix),
+  log = consoleLogger,
 }: DiscoverGateOptions): RequestHandler {
-  return async (req, res, next) => {
-    if (isDiscoverRequest(req.body) === false) {
-      next();
-      return;
-    }
+  /**
+   * Says whether a `server/discover` may reach the door.
+   *
+   * @param req - The request.
+   * @returns true when it passes.
+   */
+  const isPassing = async (req: Request): Promise<boolean> => {
     const headers = toHeaders(req.headers);
     const credentialed = isCredentialed(headers);
     const isOpen =
       (authMode === AuthMode.Off && credentialed === false) ||
       (authMode === AuthMode.Trusted && isAnnouncing() && (await isKeylessDiscover(req)));
-    if (isOpen || (credentialed && (await isCaller(headers, req.ip)))) {
+    return isOpen || (credentialed && (await isCaller(headers, req.ip)));
+  };
+
+  return async (req, res, next) => {
+    if (isDiscoverRequest(req.body) === false) {
       next();
       return;
     }
-    refuseJsonRpc(res, HttpStatus.Unauthorized, message, authMode === AuthMode.Off ? undefined : challenge);
+    const id = jsonRpcIdOf(req.body);
+    let passes: boolean;
+    try {
+      passes = await isPassing(req);
+    } catch (error) {
+      log.error('[mcp] server/discover: the credential check failed', { error: serializeError(error) });
+      answerJsonRpcError(
+        res,
+        HttpStatus.InternalServerError,
+        { code: JSON_RPC_INTERNAL_ERROR, message: CHECK_FAILED },
+        id,
+      );
+      return;
+    }
+    if (passes) {
+      next();
+      return;
+    }
+    refuseJsonRpc(res, HttpStatus.Unauthorized, message, authMode === AuthMode.Off ? undefined : challenge, id);
   };
 }

@@ -128,6 +128,28 @@ describe('createPairingWindow', () => {
     expect(await admits('192.168.1.21')).toBe(true);
   });
 
+  it('refuses work that outlives its run, so it cannot hold the window for good', async () => {
+    const { window, admits } = windowFor(AuthMode.Trusted);
+    let lateAnswer: Promise<boolean> = Promise.resolve(true);
+    // As `app.use((req, res, next) => pairing.as(req.ip, next))` would: run returns while its work goes on.
+    window.as(LAN, () => {
+      lateAnswer = new Promise<void>((later) => setTimeout(later, 5)).then(() => window.isAdmitted());
+    });
+    expect(await lateAnswer).toBe(false);
+    expect(await admits('192.168.1.21')).toBe(true);
+  });
+
+  it('refuses a continuation left behind by a run that has settled', async () => {
+    const { window, admits } = windowFor(AuthMode.Trusted);
+    let lateAnswer: Promise<boolean> = Promise.resolve(true);
+    await window.as(LAN, async () => {
+      expect(await window.isAdmitted()).toBe(true);
+      lateAnswer = new Promise<void>((later) => setTimeout(later, 5)).then(() => window.isAdmitted());
+    });
+    expect(await lateAnswer).toBe(false);
+    expect(await admits('192.168.1.21')).toBe(true);
+  });
+
   it('takes a longer or shorter window', async () => {
     const window = createPairingWindow(
       {

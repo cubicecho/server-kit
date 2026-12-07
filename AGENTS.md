@@ -28,6 +28,7 @@ The server code cubicecho GraphQL backends share, published as `@cubicecho/serve
 - `skill/`: the `cubicecho-server-kit` skill, which ships too: how a server wires each entry, and why. Edit it here, never in `.claude/`
 - `.claude/skills/cubicecho-server-kit/SKILL.md`: a pointer at `skill/`, so this repo's agent reads the copy servers take
 - `scripts/check-skill-files.mjs`: in `docs:check`. No skill file over 25 KB, a contents list past 300 lines, every link resolves, and the Versions table in `skill/SKILL.md` gives every peer its range in `package.json`
+- `scripts/versions-table.mjs`: the one reader of that table, which `check-skill-files.mjs` and `set-kit-version.mjs` (the `version` script, at a release) share, so a row the check accepts is one a release can write
 
 ## Rules
 

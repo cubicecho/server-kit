@@ -16,6 +16,8 @@ interface Waiting {
   scope: string;
   question: Question;
   finish: (answer: ElicitResult) => void;
+  /** Stops waiting, and rejects the question with why it could not be sent. */
+  fail: (error: unknown) => void;
 }
 
 /**
@@ -38,27 +40,40 @@ export class McpQuestions {
    * @param question - The question.
    * @param signal - Aborted when the answer is no longer wanted.
    * @returns The answer, or a decline once the signal aborts.
+   * @throws What sending it threw, once it is no longer waiting.
    */
   ask(askerId: string, scope: string, question: Question, signal: AbortSignal): Promise<ElicitResult> {
     if (signal.aborted) {
       return Promise.resolve(DECLINED);
     }
     const id = randomUUID();
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const onAbort = () => finish(DECLINED);
-      const finish = (answer: ElicitResult) => {
+      const forget = () => {
         this.questions.delete(id);
         signal.removeEventListener('abort', onAbort);
+      };
+      const finish = (answer: ElicitResult) => {
+        forget();
         resolve(answer);
       };
+      const fail = (error: unknown) => {
+        forget();
+        reject(error);
+      };
+      const waiting: Waiting = { askerId, scope, question, finish, fail };
       signal.addEventListener('abort', onAbort, { once: true });
-      this.questions.set(id, { askerId, scope, question, finish });
-      this.followers.get(askerId)?.(id, question);
+      this.questions.set(id, waiting);
+      const send = this.followers.get(askerId);
+      if (send !== undefined) {
+        deliver(send, id, waiting);
+      }
     });
   }
 
   /**
-   * Makes an open request the one an asker's questions go out on, and sends those already waiting.
+   * Makes an open request the one an asker's questions go out on, and sends those already waiting. A question it can't
+   * send is rejected, with what `send` threw.
    *
    * @param askerId - What is asking.
    * @param send - Puts a question on the request's stream.
@@ -78,9 +93,10 @@ export class McpQuestions {
       },
       { once: true },
     );
-    for (const [id, waiting] of this.questions) {
+    // A copy, since a question that fails to send leaves the map.
+    for (const [id, waiting] of [...this.questions]) {
       if (waiting.askerId === askerId) {
-        send(id, waiting.question);
+        deliver(send, id, waiting);
       }
     }
   }
@@ -112,5 +128,20 @@ export class McpQuestions {
     );
     waiting.finish(checked.issues === undefined ? checked.value : DECLINED);
     return true;
+  }
+}
+
+/**
+ * Sends a question, and rejects it when that fails, so it does not wait for an answer that can never come.
+ *
+ * @param send - Puts a question on a request's stream.
+ * @param id - The question's id.
+ * @param waiting - The question.
+ */
+function deliver(send: SendQuestion, id: string, waiting: Waiting): void {
+  try {
+    send(id, waiting.question);
+  } catch (error) {
+    waiting.fail(error);
   }
 }

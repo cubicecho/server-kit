@@ -10,10 +10,13 @@ import { bearerApiKey } from '../auth/api-keys.ts';
 import { authModeGuards } from '../auth-mode/guards.ts';
 import { AuthMode } from '../auth-mode/mode.ts';
 import { protectedResourceMetadataUrl } from '../http/protected-resource.ts';
+import { HttpStatus } from '../http/status.ts';
+import { recordingLogger } from '../log/recorder.fixture.ts';
 import {
   contextFromRequest,
   createDiscoverGate,
   isKeylessDiscover,
+  JSON_RPC_INTERNAL_ERROR,
   MODERN_PROTOCOL_VERSION,
   toolOptions,
 } from './index.ts';
@@ -203,6 +206,51 @@ describe('a keyless server/discover', () => {
     const off = await fetch(await door(AuthMode.Off), init);
     expect(off.status).toBe(401);
     expect(off.headers.get('www-authenticate')).toBeNull();
+  });
+
+  it("answers a refusal with the request's own id", async () => {
+    const url = await door(AuthMode.Secure);
+    for (const id of [7, 'seven']) {
+      const body = JSON.stringify({ jsonrpc: '2.0', id, method: 'server/discover', params: {} });
+      const answer = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+      expect(await answer.json()).toMatchObject({ id });
+    }
+  });
+
+  it('answers in JSON-RPC, and logs why, when the credential check fails', async () => {
+    const log = recordingLogger();
+    const app = express();
+    const gate = createDiscoverGate({
+      authMode: AuthMode.Secure,
+      isAnnouncing: () => false,
+      isCaller: async () => {
+        throw new Error('database down at db.internal');
+      },
+      message: 'Send a key.',
+      log,
+    });
+    app.all('/mcp', express.json(), gate, (_request, response) => {
+      response.json({ passed: true });
+    });
+    const server = app.listen(0, '127.0.0.1');
+    servers.push(server);
+    await new Promise<void>((done) => server.once('listening', done));
+    const address = server.address();
+    const port = typeof address === 'object' && address !== null ? address.port : 0;
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'server/discover', params: {} });
+    const answer = await fetch(`http://127.0.0.1:${port}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${KEY}` },
+      body,
+    });
+    expect(answer.status).toBe(HttpStatus.InternalServerError);
+    const text = await answer.text();
+    expect(text).not.toContain('db.internal');
+    expect(JSON.parse(text)).toMatchObject({ jsonrpc: '2.0', id: 4, error: { code: JSON_RPC_INTERNAL_ERROR } });
+    expect(log.lines).toEqual([
+      expect.objectContaining({ level: 'error', message: '[mcp] server/discover: the credential check failed' }),
+    ]);
+    expect(log.lines[0]?.fields?.error).toMatchObject({ message: 'database down at db.internal' });
   });
 });
 

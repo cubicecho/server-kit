@@ -13,7 +13,9 @@ export { createDiscoverGate, type DiscoverGateOptions } from './discover-gate.ts
 export {
   isDiscoverRequest,
   isJsonRpcResponse,
+  JSON_RPC_INTERNAL_ERROR,
   JSON_RPC_REFUSED,
+  jsonRpcIdOf,
   McpCalls,
   refuseJsonRpc,
   type TrackedCall,

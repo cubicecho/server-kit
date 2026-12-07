@@ -206,7 +206,7 @@ describe('createLanAdvertiser', () => {
     expect(log.lines).toEqual([
       {
         level: 'warn',
-        message: 'GraphQL: LAN discovery: socket closed',
+        message: 'GraphQL: LAN discovery: the responder failed',
         fields: { service: 'GraphQL', error: expect.objectContaining({ name: 'Error', message: 'socket closed' }) },
       },
     ]);
@@ -229,6 +229,37 @@ describe('createLanAdvertiser', () => {
     await advertiser.close();
     expect(stop).toHaveBeenCalledTimes(2);
   });
+
+  it('announces nothing again once closed', async () => {
+    const { advertiser, started, stop } = recorded({ on: true, mcpPath: '/mcp' });
+    await advertiser.sync();
+    await advertiser.close();
+    await advertiser.sync();
+    expect(started).toHaveLength(2);
+    expect(stop).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the error out of the message when a start fails', async () => {
+    const log = recordingLogger();
+    const advertiser = createLanAdvertiser({
+      isWanted: () => true,
+      options: () => ({ name: names.instance, port: 4000 }),
+      log,
+      announce: {
+        graphql: async () => {
+          throw new Error('name taken by 10.0.0.9');
+        },
+      },
+    });
+    await advertiser.sync();
+    expect(log.lines).toEqual([
+      {
+        level: 'warn',
+        message: 'GraphQL: LAN discovery: could not advertise',
+        fields: { service: 'GraphQL', error: expect.objectContaining({ message: 'name taken by 10.0.0.9' }) },
+      },
+    ]);
+  });
 });
 
 describe('createLanAdvertiser without mcp-discovery', () => {
@@ -250,7 +281,7 @@ describe('createLanAdvertiser without mcp-discovery', () => {
     expect(graphql).toHaveBeenCalledOnce();
     const [failed] = log.lines.filter(({ level }) => level === 'warn');
     expect(failed).toMatchObject({
-      message: expect.stringMatching(/^MCP: .*could not advertise/),
+      message: 'MCP: LAN discovery: could not advertise',
       fields: { service: 'MCP' },
     });
     expect(failed?.fields?.error).toMatchObject({
