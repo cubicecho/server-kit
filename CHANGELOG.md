@@ -1,3 +1,10 @@
+# [0.32.0](https://github.com/cubicecho/server-kit/compare/v0.31.0...v0.32.0) (2026-12-08)
+
+
+### Features
+
+* **rate-limit:** export the limiter from an entry that loads no auth package ([7e2e994](https://github.com/cubicecho/server-kit/commit/7e2e9947fde4a295c4f8b1039efd1a06c16b524f)), closes [#86](https://github.com/cubicecho/server-kit/issues/86)
+
 # [0.31.0](https://github.com/cubicecho/server-kit/compare/v0.30.0...v0.31.0) (2026-12-07)
 
 
