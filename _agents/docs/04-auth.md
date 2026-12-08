@@ -107,7 +107,7 @@ const signedIn = await spendSignInLink(auth, token); // null: unknown, used or e
 
 ## Rate limiting sign-in
 
-better-auth's own limiter never sees a server-side call, so every sign-in step calls `throttle` first.
+better-auth's own limiter never sees a server-side call, so every sign-in step calls `throttle` first. The limiter is `/rate-limit` (13-rate-limit.md), which `/auth` re-exports.
 
 ```ts
 import { createRateLimiter, throttle } from '@cubicecho/server-kit/auth';
@@ -118,7 +118,7 @@ throttle({ limiter, ip: request.ip }, 'sign-in-magic-link', email);
 
 It counts by address and by account, each step on its own budget, and throws `TOO_MANY_REQUESTS` with `retryAfter`.
 
-- `createRateLimiter(overrides?)` replaces a member of `RATE_LIMIT_DEFAULTS` (`RateLimitSettings`): `maxAttempts` 5 per `windowMinutes` 15, and past `sweepAtKeys` 10,000 keys a hit sweeps out the spent ones.
+- `createRateLimiter(overrides?)` replaces a member of `RATE_LIMIT_DEFAULTS` (`RateLimitSettings`): `maxAttempts` 5 per `windowMinutes` 15. More in 13-rate-limit.md.
 - The lifetimes are `AUTH_DEFAULTS` (`AuthSettings`): `sessionTtlDays` 30 for `authPreset`, `magicLinkTtlMinutes` 15 for `signInPlugins`, and `signInLinkTtlMinutes` 15 for `createSignInLink`.
 
 ## API keys

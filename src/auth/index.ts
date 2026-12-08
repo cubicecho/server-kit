@@ -1,3 +1,12 @@
+// The limiter lives in /rate-limit, which loads no auth package. /auth keeps exporting it for the servers that import it here.
+export {
+  createRateLimiter,
+  RATE_LIMIT_DEFAULTS,
+  type RateLimiter,
+  type RateLimitSettings,
+  type ThrottleContext,
+  throttle,
+} from '../rate-limit/index.ts';
 export {
   API_KEY_PREFIX_PATTERN,
   type ApiKeyGetterContext,
@@ -11,14 +20,11 @@ export {
   AUTH_PATHS,
   type AuthPaths,
   type AuthSettings,
-  RATE_LIMIT_DEFAULTS,
-  type RateLimitSettings,
   SETUP_DEFAULTS,
   type SetupSettings,
 } from './defaults.ts';
 export { type MagicLink, type OidcOptions, type SignInOptions, sendsMagicLinks, signInPlugins } from './plugins.ts';
 export { type AuthPresetOptions, type AuthTables, authPreset } from './preset.ts';
-export { createRateLimiter, type RateLimiter, type ThrottleContext, throttle } from './rate-limit.ts';
 export {
   type AuthInstance,
   asSetupRefusal,

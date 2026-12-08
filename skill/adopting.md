@@ -28,7 +28,7 @@ Then replace the server's own copies, one concern per commit, with only that con
 | a `fallbackError` written out for `applyPermissions` | `refuseField` | graphql.md |
 | depth or cost plugins | `useOperationLimits()`, and `limits` with `complexity: true` in buildSchema | graphql.md |
 | an introspection plugin, `NoSchemaIntrospectionCustomRule` | `useIntrospectionGate({ allow })` | graphql.md |
-| `rate-limit.ts`, `throttle.ts` | `createRateLimiter`, `throttle` | auth.md |
+| `rate-limit.ts`, `throttle.ts` | `createRateLimiter`, `throttle`, from `/auth`, or `/rate-limit` in a server without accounts | auth.md |
 | better-auth options written out | `authPreset`, `signInPlugins` | auth.md, then sso.md |
 | a connection-retry loop, `ssl` logic | `prepareDatabase`, `connectionOptions` | boot.md, in the Postgres 18 release |
 | hand-written id and timestamp columns | `id()`, `moment()`, `timestamps()` | database.md, in the Postgres 18 release |

@@ -67,6 +67,10 @@
       "types": "./dist/names/index.d.ts",
       "import": "./dist/names/index.js"
     },
+    "./rate-limit": {
+      "types": "./dist/rate-limit/index.d.ts",
+      "import": "./dist/rate-limit/index.js"
+    },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js"
