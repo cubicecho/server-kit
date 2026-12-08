@@ -12,7 +12,7 @@ Each `src/` folder but `testing/` is one entry in `exports` (`@cubicecho/server-
 
 | Folder | Holds | Packages it imports (optional peers in italics) |
 |---|---|---|
-| `src/auth/` | The better-auth options and plugins servers share: the preset, sign-in plugins, setting up a new instance, API keys, the sign-in throttle, sign-in links | _`better-auth`_, _`@cubicecho/better-auth-oidc-pairing`_, `graphql`. The server installs _`@better-auth/sso`_ beside them for OIDC sign-in |
+| `src/auth/` | The better-auth options and plugins servers share: the preset, sign-in plugins, setting up a new instance, API keys, sign-in links. Re-exports the limiter from `src/rate-limit/` | _`better-auth`_, _`@cubicecho/better-auth-oidc-pairing`_, `graphql`. The server installs _`@better-auth/sso`_ beside them for OIDC sign-in |
 | `src/auth-mode/` | The `secure`, `trusted` and `off` auth modes: parsing `<APP>_AUTH_MODE`, the boot check, the network guards, the owner context for `off`, the pairing window for `trusted`. `mode.ts` names the modes without zod, so other entries can | _`zod`_, `express`, `graphql-yoga` |
 | `src/columns/` | Drizzle columns that keep to the table conventions: `id()`, `moment()`, `timestamps()`, `singleton()` | `drizzle-orm` |
 | `src/db/` | Making a database ready at boot: wait, create, check the version and extensions; connection options and TLS | _`postgres`_, `drizzle-orm` |
@@ -23,6 +23,7 @@ Each `src/` folder but `testing/` is one entry in `exports` (`@cubicecho/server-
 | `src/log/` | `Logger`, the one type every entry that logs takes; `consoleLogger`, `fromPino`, and `serializeError`, the one place an error is stripped of values | none: pino is matched by shape |
 | `src/mcp/` | The options and caller an MCP door over a generated schema shares, the MCP gate for the auth modes, and the helpers for a hand-written stateless door. Imports only `@cubicecho/graphql-mcp`'s types. No non-test file imports `@modelcontextprotocol/*` | _`@cubicecho/mcp-host`_, _`@cubicecho/graphql-mcp`_ (types only), `express`, `graphql` |
 | `src/names/` | The name rule for names people type, as a zod schema | _`zod`_ |
+| `src/rate-limit/` | The in-process rate limiter and `throttle`, which sign-in and any route that takes no key use | none: no auth package, so a server without accounts can use it |
 | `src/testing/` | The checks a server's tests register: schema conventions, one Postgres major, MCP budgets. Only `index.ts` imports Vitest; PGlite is loaded only by `checkPostgresVersion` | _`vitest`_, _`@electric-sql/pglite`_ |
 | `src/consts.ts` | The Postgres majors, the SQLSTATE codes the kit reads (`SqlState`) and unit conversions. Internal, but the majors are exported from `/db` | |
 | `src/settings.ts` | `withDefaults`, the one way a defaults group is merged with overrides, and `hostnameOf`. Internal | |

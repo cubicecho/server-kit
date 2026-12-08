@@ -300,6 +300,7 @@ better-auth's limiter runs in its REST router. A `ctx.auth.api.*` call never pas
 - Normalize the address (lowercase, trimmed) before throttling, or casings each get a budget.
 - `ctx.ip` is Express's `req.ip`, the real client only when `TRUST_PROXY` matches the proxy in front. If it's wrong, every client shares the proxy's address and one budget.
 - The limiter is a dependency: `createApp({ limiter })` defaults it to `createRateLimiter()`, and tests pass `createRateLimiter({ maxAttempts: 2 }, now)`. Replicas each keep their own counts, which is acceptable for sign-in.
+- A server without accounts imports the same limiter from `/rate-limit`, which loads no auth package, to limit a route that takes no key.
 
 ## Context
 

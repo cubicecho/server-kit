@@ -130,7 +130,7 @@ stopping --second signal--> exit at once
 - **API key:** a key a caller sends as `Authorization: Bearer <prefix>…`, where the prefix is the server's own (`notes_`). Owner: `src/auth/api-keys.ts`.
 - **Setup (claim):** making a new instance's first account, with the setup code or in the open-setup window. Owner: `createSetupGate`, `claimInstance` in `src/auth/setup.ts`; `SetupRefusal` says why one was refused.
 - **Pairing:** connecting an OIDC provider to the server so people sign in through it. In `trusted`, the **pairing window** lets a LAN caller pair the first one without the owner. Owner: `createPairingWindow`; the pairing itself is `@cubicecho/better-auth-oidc-pairing`.
-- **Throttle:** the per-flow limit on sign-in attempts. Owner: `throttle`, `createRateLimiter` in `src/auth/rate-limit.ts`.
+- **Throttle:** the per-flow limit on attempts, by address and by account: every sign-in step, and routes that take no key. Owner: `throttle`, `createRateLimiter` in `src/rate-limit/rate-limit.ts`, re-exported from `/auth`.
 - **Guards:** middleware that refuse a request before it is read: a foreign `Host` or `Origin` (DNS rebinding), a public client address in `trusted` and `off`. Owner: `src/http/guards.ts`, `authModeGuards`.
 
 ### GraphQL

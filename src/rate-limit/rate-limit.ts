@@ -50,7 +50,7 @@ export function createRateLimiter(
         const retryAfter = Math.ceil((Math.max(...oldest) + windowMs - at) / MS_PER_SECOND);
         const minutes = Math.ceil(retryAfter / SECONDS_PER_MINUTE);
         throw rateLimited(
-          `Too many sign-in attempts. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
+          `Too many attempts. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
           retryAfter,
         );
       }
@@ -72,11 +72,11 @@ export interface ThrottleContext {
 }
 
 /**
- * Counts one sign-in attempt, by the caller's address and by the account when the step names one.
+ * Counts one attempt, by the caller's address and by the account when the step names one.
  *
  * @param context - The request's limiter and client address.
- * @param flow - Which sign-in step this is. Each has its own budget.
- * @param [email] - The normalized address.
+ * @param flow - Which step this is, such as a sign-in step or a route. Each has its own budget.
+ * @param [email] - The normalized address, for a step that names an account.
  * @throws TOO_MANY_REQUESTS once either has used its budget.
  */
 export function throttle(context: ThrottleContext, flow: string, email?: string): void {
