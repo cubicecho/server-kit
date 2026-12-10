@@ -40,7 +40,7 @@ A new server needs the `cubicecho-backend` skill's archetype file, then boot, da
 
 ## Versions
 
-One set for every server. The kit has the singletons as peers, so npm refuses a server outside these ranges. What only one entry needs is an optional peer that the server installs itself: `postgres` for `/db`; `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing` for `/auth`; `@cubicecho/graphql-mcp` for `/mcp`, and `@cubicecho/mcp-host` for a hand-written door and its stateless-door helpers; `zod` for `/names` and `/auth-mode`; `@cubicecho/discovery-core` for `/discovery`, with `@cubicecho/graphql-mdns-discovery` to serve the services document or announce GraphQL, `@cubicecho/mcp-discovery` to announce an MCP door, `@cubicecho/provider-discovery` to announce a `/v1`; `bonjour-service` to announce.
+One set for every server. The kit has the singletons as peers, so npm refuses a server outside these ranges. What only one entry needs is an optional peer that the server installs itself: `postgres` for `/db`; `better-auth`, `@better-auth/sso` and `@cubicecho/better-auth-oidc-pairing` for `/auth`; `@cubicecho/graphql-mcp` for `/mcp`, and `@cubicecho/mcp-host` for a hand-written door and its stateless-door helpers, and for the testing entry's era helpers, with `@modelcontextprotocol/client` beside it; `zod` for `/names` and `/auth-mode`; `@cubicecho/discovery-core` for `/discovery`, with `@cubicecho/graphql-mdns-discovery` to serve the services document or announce GraphQL, `@cubicecho/mcp-discovery` to announce an MCP door, `@cubicecho/provider-discovery` to announce a `/v1`; `bonjour-service` to announce.
 
 | Package | Version |
 |---|---|
@@ -59,7 +59,8 @@ One set for every server. The kit has the singletons as peers, so npm refuses a 
 | `@cubicecho/graphql-better-auth` | ^1.1 |
 | `@vantreeseba/graphql-casl` | ^1.12 |
 | `@cubicecho/graphql-mcp` (with `/mcp`) | ^4.1 |
-| `@cubicecho/mcp-host` (with `/mcp`; a hand-written door, `McpQuestions`, `McpCalls`) | ^1.3 |
+| `@cubicecho/mcp-host` (with `/mcp`; a hand-written door, `McpQuestions`, `McpCalls`; the testing entry's era helpers) | ^1.4 |
+| `@modelcontextprotocol/client` (the testing entry's era helpers, which mcp-host's testing entry loads) | ^2.4 |
 | `@cubicecho/mcp-discovery` (to announce an MCP door) | ^0.10 |
 | `@cubicecho/provider-discovery` (to announce an OpenAI-compatible `/v1`) | ^0.1 |
 | `@cubicecho/graphql-mdns-discovery` (to serve the services document or announce GraphQL) | ^1.2 |
