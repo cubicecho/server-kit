@@ -23,7 +23,20 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bearerApiKey } from '../auth/api-keys.ts';
 import { mountProtectedResourceMetadata, protectedResourceMetadataUrl } from '../http/protected-resource.ts';
 import { HttpStatus } from '../http/status.ts';
-import { contextFromRequest, isDiscoverRequest, refuseJsonRpc, toolOptions } from './index.ts';
+import {
+  type CallToolResult,
+  type ContentBlock,
+  contextFromRequest,
+  currentNodeRequest,
+  isDiscoverRequest,
+  type McpHostHandler,
+  type McpServer,
+  type McpServerFactory,
+  type NodeRequest,
+  type NodeResponse,
+  refuseJsonRpc,
+  toolOptions,
+} from './index.ts';
 
 /** The inputs drizzle-graphql generates for two related tables. */
 const schema = buildSchema(`
@@ -323,6 +336,25 @@ describe('isDiscoverRequest', () => {
     expect(isDiscoverRequest([{ jsonrpc: '2.0', id: 1, method: 'server/discover' }])).toBe(false);
     expect(isDiscoverRequest({ jsonrpc: '2.0', id: 1, result: {} })).toBe(false);
     expect(isDiscoverRequest(undefined)).toBe(false);
+  });
+});
+
+describe("the host's types", () => {
+  it('type a hand-written door, so an app need not name the SDK', () => {
+    const factory: McpServerFactory = createMcpServer({
+      name: 'agents',
+      version: '1',
+      register: (_server: McpServer) => undefined,
+    });
+    const handler: McpHostHandler = createMcpHttpHandler(factory);
+    const serve = async (request: NodeRequest, response: NodeResponse): Promise<void> => {
+      await handler(request, response);
+    };
+    expect(serve).toBeTypeOf('function');
+    const answer: CallToolResult = { content: [{ type: 'text', text: 'done' }] };
+    const block: ContentBlock | undefined = answer.content.at(0);
+    expect(block?.type).toBe('text');
+    expect(currentNodeRequest()).toBeUndefined();
   });
 });
 
