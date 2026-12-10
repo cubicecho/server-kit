@@ -1,6 +1,6 @@
 # MCP
 
-`@cubicecho/server-kit/mcp` has what every MCP door over a drizzle-graphql schema shares: how the caller is read, and the options that keep the listing small. Those are for `@cubicecho/graphql-mcp`, an optional peer, but the entry only names its types and never loads it, so a door without it imports the rest freely. For a door written by hand it re-exports `@cubicecho/mcp-host` (`createMcpServer`, `createMcpHttpHandler`, `currentNodeRequest`, `isKeylessDiscover`, `MODERN_PROTOCOL_VERSION`, `SUPPORTED_PROTOCOL_VERSIONS`, the `McpExtension` and `HostRequestContext` types), and has what a stateless door needs to ask a 2025-era client questions and take its cancels. That part needs `@cubicecho/mcp-host`, an optional peer.
+`@cubicecho/server-kit/mcp` has what every MCP door over a drizzle-graphql schema shares: how the caller is read, and the options that keep the listing small. Those are for `@cubicecho/graphql-mcp`, an optional peer, but the entry only names its types and never loads it, so a door without it imports the rest freely. For a door written by hand it re-exports `@cubicecho/mcp-host` (`createMcpServer`, `createMcpHttpHandler`, `currentNodeRequest`, `isKeylessDiscover`, `MODERN_PROTOCOL_VERSION`, `SUPPORTED_PROTOCOL_VERSIONS`, and the `McpExtension`, `HostRequestContext`, `McpHostHandler`, `McpServerFactory`, `McpServer`, `NodeRequest`, `NodeResponse`, `CallToolResult` and `ContentBlock` types), and has what a stateless door needs to ask a 2025-era client questions and take its cancels. That part needs `@cubicecho/mcp-host`, an optional peer.
 
 - [A hand-written door](#a-hand-written-door)
 - [A stateless door that asks 2025-era clients questions](#a-stateless-door-that-asks-2025-era-clients-questions)
@@ -86,10 +86,9 @@ app.all('/mcp', express.json({ limit: HTTP_DEFAULTS.bodyLimit }), mcp);
 A stateless `/mcp` builds a fresh server for every POST, so a 2025-era client's answer to a question (`elicitation/create`) and its `notifications/cancelled` each arrive on a request of their own. `McpQuestions` and `McpCalls` live as long as the door, and match them to the call that is waiting.
 
 ```ts
-import { McpServer } from '@cubicecho/mcp-host';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { HttpStatus } from '@cubicecho/server-kit/http';
-import { isJsonRpcResponse, McpCalls, McpQuestions, refuseJsonRpc } from '@cubicecho/server-kit/mcp';
+import { isJsonRpcResponse, McpCalls, McpQuestions, type McpServer, refuseJsonRpc } from '@cubicecho/server-kit/mcp';
 
 const questions = new McpQuestions();
 const calls = new McpCalls();
