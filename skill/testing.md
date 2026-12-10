@@ -3,10 +3,10 @@
 The checks `/testing` registers, and the tests every server has for what it wired from the kit. The harness they run in (PGlite per file, `createClient`, injecting instead of mocking) is the `cubicecho-backend` skill's testing.md.
 
 **Contents:** [Schema conventions](#dbschema-conventionstestts-every-server) · [Postgres version](#dbpostgres-versiontestts-every-server) ·
-[MCP budget](#the-mcp-budget-every-server-with-mcp) · [The sign-in throttle](#the-sign-in-throttle) ·
-[The real app over HTTP](#httpapptestts-the-real-app-over-http)
+[MCP budget](#the-mcp-budget-every-server-with-mcp) · [The MCP door on both eras](#the-mcp-door-on-both-eras-every-server-with-mcp) ·
+[The sign-in throttle](#the-sign-in-throttle) · [The real app over HTTP](#httpapptestts-the-real-app-over-http)
 
-`@cubicecho/server-kit/testing` imports Vitest, a dev dependency, and loads PGlite only when `checkPostgresVersion`'s test runs, so a server that does not call it need not install PGlite. Import it from tests only.
+`@cubicecho/server-kit/testing` imports Vitest, a dev dependency, and loads PGlite only when `checkPostgresVersion`'s test runs, and mcp-host only when an era helper runs, so a server that calls neither need not install them. Import it from tests only.
 
 ## db/schema-conventions.test.ts (every server)
 
@@ -49,6 +49,24 @@ checkMcpBudget(async () => (await client.listTools()).tools);
 ```
 
 List through a real MCP client connected to the real app, as an agent would. It holds one tool to `MCP_DEFAULTS.maxToolSchemaChars` and the listing to `maxToolListChars` (mcp.md).
+
+## The MCP door on both eras (every server with /mcp)
+
+An app tests its own `/mcp` route against both protocol eras: a refusal envelope that only a 2026-era client parses passes the modern-era tests and breaks legacy clients in the field.
+
+```ts
+import { bothEras } from '@cubicecho/server-kit/testing';
+
+describe.each(await bothEras())('the endpoint on the $era era', ([era, connect]) => {
+  it('refuses a bad key with the same envelope', async () => {
+    const client = await connect(handler, { headers: { authorization: `Bearer ${PREFIX}bad` } });
+    // …
+  });
+});
+```
+
+- `bothEras()` wraps mcp-host's `BOTH_ERAS`, which stays the source, and loads `@cubicecho/mcp-host` ^1.4 with `@modelcontextprotocol/client` on first use; a server that calls no era helper installs neither. `connectModern`, and its deprecated old name `connectLatest`, connect one era in-process, no port opened.
+- `checkMcpBudget` takes either client's `listTools()`.
 
 ## The sign-in throttle
 

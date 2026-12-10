@@ -8,6 +8,15 @@ import { type SchemaExceptions, schemaProblems } from './schema-problems.ts';
 /** How long the version check may take, PGlite's start included, while the app's other test files run. */
 const POSTGRES_CHECK_MS = 30_000;
 
+export {
+  bothEras,
+  type Client,
+  type ConnectOptions,
+  connectLatest,
+  connectModern,
+  type FetchTarget,
+  type McpEras,
+} from './mcp-eras.ts';
 export { type ListedTool, mcpProblems } from './mcp-problems.ts';
 export { type PostgresFiles, type PostgresFindings, postgresProblems } from './postgres-problems.ts';
 export { type SchemaExceptions, schemaProblems } from './schema-problems.ts';
