@@ -5,7 +5,7 @@ import { ProtocolEra } from '@cubicecho/mcp-host';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import express from 'express';
 import { buildSchema, GraphQLObjectType } from 'graphql';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bearerApiKey } from '../auth/api-keys.ts';
 import { authModeGuards } from '../auth-mode/guards.ts';
 import { AuthMode } from '../auth-mode/mode.ts';
@@ -20,6 +20,7 @@ import {
   JSON_RPC_INTERNAL_ERROR,
   JSON_RPC_REFUSED,
   MODERN_PROTOCOL_VERSION,
+  mcpCaller,
   SUPPORTED_PROTOCOL_VERSIONS,
   toolOptions,
 } from './index.ts';
@@ -258,6 +259,153 @@ describe('a keyless server/discover', () => {
 
   it('is still built by createDiscoverGate, the old name', () => {
     expect(createDiscoverGate).toBe(createMcpGate);
+  });
+});
+
+describe('resolveCaller', () => {
+  /** What the gate resolves a credential to: the caller's name, or null for a credential that is nobody's. */
+  interface Caller {
+    name: string;
+  }
+
+  /**
+   * Serves a door whose gate resolves the caller, and echoes the caller downstream reads off the request.
+   *
+   * @param resolveCaller - The credential check.
+   * @param [authMode] - The mode.
+   * @param [isAnnouncing] - Whether the server announces on the LAN.
+   * @returns The door's URL.
+   */
+  async function resolvingDoor(
+    resolveCaller: (headers: Headers, ip?: string) => Promise<Caller | null>,
+    { authMode = AuthMode.Secure, isAnnouncing = false }: { authMode?: AuthMode; isAnnouncing?: boolean } = {},
+  ): Promise<string> {
+    const app = express();
+    const gate = createMcpGate({
+      authMode,
+      isAnnouncing: () => isAnnouncing,
+      resolveCaller,
+      message: 'Send a key.',
+    });
+    app.all('/mcp', express.json(), gate, (request, response) => {
+      response.json({ caller: mcpCaller<Caller>(request) ?? null });
+    });
+    const server = app.listen(0, '127.0.0.1');
+    servers.push(server);
+    await new Promise<void>((done) => server.once('listening', done));
+    const address = server.address();
+    const port = typeof address === 'object' && address !== null ? address.port : 0;
+    return `http://127.0.0.1:${port}/mcp`;
+  }
+
+  /** The key lookup the door uses: the one good key is alice, any other key is nobody. */
+  const lookup = async (headers: Headers): Promise<Caller | null> => {
+    const key = bearerApiKey(headers, PREFIX);
+    return key === KEY ? { name: 'alice' } : null;
+  };
+
+  it('attaches the caller it resolved, for the door to read without checking again', async () => {
+    const url = await resolvingDoor(lookup);
+    const answer = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${KEY}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+    });
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ caller: { name: 'alice' } });
+  });
+
+  it("refuses a credential it resolves to null, with the request's id", async () => {
+    const url = await resolvingDoor(lookup);
+    const answer = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${PREFIX}bad` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/list', params: {} }),
+    });
+    expect(answer.status).toBe(HttpStatus.Unauthorized);
+    expect(JSON.parse(await answer.text())).toMatchObject({
+      id: 9,
+      error: { code: JSON_RPC_REFUSED, message: 'Send a key.' },
+    });
+  });
+
+  it('logs and answers 500 when the check throws', async () => {
+    const log = recordingLogger();
+    const app = express();
+    const gate = createMcpGate({
+      authMode: AuthMode.Secure,
+      isAnnouncing: () => false,
+      resolveCaller: async () => {
+        throw new Error('database down at db.internal');
+      },
+      message: 'Send a key.',
+      log,
+    });
+    app.all('/mcp', express.json(), gate, (_request, response) => {
+      response.json({ passed: true });
+    });
+    const server = app.listen(0, '127.0.0.1');
+    servers.push(server);
+    await new Promise<void>((done) => server.once('listening', done));
+    const address = server.address();
+    const port = typeof address === 'object' && address !== null ? address.port : 0;
+    const answer = await fetch(`http://127.0.0.1:${port}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${KEY}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/list', params: {} }),
+    });
+    expect(answer.status).toBe(HttpStatus.InternalServerError);
+    expect(await answer.text()).not.toContain('db.internal');
+    expect(log.lines).toEqual([
+      expect.objectContaining({ level: 'error', message: '[mcp] the credential check failed' }),
+    ]);
+  });
+
+  it('refuses an options object that carries both checks, or neither', () => {
+    const base = { authMode: AuthMode.Secure, isAnnouncing: () => false, message: 'Send a key.' };
+    expect(() => createMcpGate({ ...base, isCaller: async () => true, resolveCaller: async () => null })).toThrow(
+      /exactly one of isCaller or resolveCaller/,
+    );
+    expect(() => createMcpGate(base)).toThrow(/exactly one of isCaller or resolveCaller/);
+  });
+
+  it('attaches nothing on a keyless pass in off, and checks a server/discover that carries a credential', async () => {
+    const url = await resolvingDoor(lookup, { authMode: AuthMode.Off });
+    const keyless = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+    });
+    expect(keyless.status).toBe(200);
+    expect(await keyless.json()).toEqual({ caller: null });
+    const bad = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${PREFIX}bad` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'server/discover', params: {} }),
+    });
+    expect(bad.status).toBe(HttpStatus.Unauthorized);
+  });
+
+  it('does not run for a keyless server/discover in trusted while announcing', async () => {
+    const resolve = vi.fn(lookup);
+    const url = await resolvingDoor(resolve, { authMode: AuthMode.Trusted, isAnnouncing: true });
+    const answer = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'mcp-protocol-version': MODERN_PROTOCOL_VERSION,
+        'mcp-method': 'server/discover',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'server/discover',
+        params: { _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN_PROTOCOL_VERSION } },
+      }),
+    });
+    expect(answer.status).toBe(200);
+    expect(resolve).not.toHaveBeenCalled();
   });
 });
 
