@@ -48,7 +48,20 @@ const gate = createMcpGate({
 app.all('/mcp', express.json({ limit: HTTP_DEFAULTS.bodyLimit }), gate, mcp);
 ```
 
-- `createMcpGate({ authMode, isAnnouncing, isCaller, message, challenge?, cookiePrefix?, isCredentialed?, log? })` guards every request, whatever its method: POSTs (notifications and batches too), GET and DELETE. In `secure` and `trusted` a request passes only with a credential `isCaller` says is valid; in `trusted` a keyless `server/discover` (`isKeylessDiscover`) also passes while `isAnnouncing()` (the same switch as `createLanAdvertiser`'s `isWanted`). In `off` everything passes, except a `server/discover` with a credential `isCaller` refuses. The rest get a 401 with `refuseJsonRpc` and the challenge, which it never sends in `off`. `isCaller` runs on every credentialed request, so keep it a key lookup. `cookiePrefix` is the app's better-auth cookie prefix, for the default `isCredentialed` (`hasCredential`, 12-auth-mode.md). Its answers carry the request's id (null for a notification, a batch, a GET or a DELETE). When `isCaller` (or the keyless check) throws, it logs an `error`, `[mcp] the credential check failed`, with the cause in `fields.error`, and answers a 500 in the same envelope (`JSON_RPC_INTERNAL_ERROR`), never Express's HTML page.
+```ts
+// When the door needs who passed, not only that it did: resolveCaller attaches the caller to the request.
+const gate = createMcpGate({
+  authMode,
+  isAnnouncing: () => announcing(),
+  resolveCaller: verifyApiKey, // (headers, ip) => Promise<ApiKey | null>
+  message: 'Send Authorization: Bearer notes_….',
+  challenge: MCP_CHALLENGE,
+});
+// Downstream reads the caller off the request, without verifying the key a second time:
+const key = mcpCaller<ApiKey>(request);
+```
+
+- `createMcpGate({ authMode, isAnnouncing, isCaller, resolveCaller, message, challenge?, cookiePrefix?, isCredentialed?, log? })` guards every request, whatever its method: POSTs (notifications and batches too), GET and DELETE. The check is `isCaller`, `resolveCaller`, or exactly one of them — carrying both or neither throws. `isCaller(headers, ip)` answers whether a credential is a valid caller's. `resolveCaller(headers, ip)` resolves it to the caller itself — the API key's record, say — or null, and the gate attaches the value to the request as `mcpCaller`, which `mcpCaller<T>(request)` reads typed, so a door that needs who passed verifies the key once. Both run on every credentialed request that is not already open, so keep them a key lookup. In `secure` and `trusted` a request passes only with a credential the check says is valid; in `trusted` a keyless `server/discover` (`isKeylessDiscover`) also passes while `isAnnouncing()` (the same switch as `createLanAdvertiser`'s `isWanted`), and the check never runs. In `off` everything passes, except a `server/discover` with a credential the check refuses. The rest get a 401 with `refuseJsonRpc` and the challenge, which it never sends in `off`. `cookiePrefix` is the app's better-auth cookie prefix, for the default `isCredentialed` (`hasCredential`, 12-auth-mode.md). Its answers carry the request's id (null for a notification, a batch, a GET or a DELETE). When the check (or the keyless check) throws, it logs an `error`, `[mcp] the credential check failed`, with the cause in `fields.error`, and answers a 500 in the same envelope (`JSON_RPC_INTERNAL_ERROR`), never Express's HTML page.
 - `createDiscoverGate` and `DiscoverGateOptions` are the deprecated names of `createMcpGate` and `McpGateOptions`, from when the gate guarded only `server/discover`. They are the same function and type, so a server that still uses them is guarded everywhere too.
 - `isKeylessDiscover(req)` is mcp-host's, re-exported: true for a single POSTed `server/discover` that mcp-host's `isLegacyRequest` puts on the 2026-07-28 path. It does not look at credentials: in `trusted` while announcing, the answer is the same with or without one. A hand-written key check lets a request through keylessly in `off`, and otherwise only when `authMode === AuthMode.Trusted && announcing() && (await isKeylessDiscover(request))`.
 - `checkMcpBudget` holds one tool to `MCP_DEFAULTS.maxToolSchemaChars` and the listing to `maxToolListChars`. List through a real client, as an agent would.

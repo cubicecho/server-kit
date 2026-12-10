@@ -14,6 +14,7 @@ export {
   createMcpGate,
   type DiscoverGateOptions,
   type McpGateOptions,
+  mcpCaller,
 } from './gate.ts';
 export {
   isDiscoverRequest,
