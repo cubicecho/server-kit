@@ -1,3 +1,12 @@
+# [0.33.0](https://github.com/cubicecho/server-kit/compare/v0.32.0...v0.33.0) (2026-12-10)
+
+
+### Features
+
+* **mcp:** let the gate resolve the caller, not only judge it ([e87fe94](https://github.com/cubicecho/server-kit/commit/e87fe94dd08849c2615eb8e50af95f3cf9cc7eb5)), closes [#89](https://github.com/cubicecho/server-kit/issues/89)
+* **mcp:** re-export the host's types from /mcp ([d4ac97c](https://github.com/cubicecho/server-kit/commit/d4ac97cb7b8157246850208c020faef2becbb432)), closes [#91](https://github.com/cubicecho/server-kit/issues/91)
+* **testing:** re-export the MCP era helpers from /testing ([b8b43cb](https://github.com/cubicecho/server-kit/commit/b8b43cb9051b7d631155dea3cf7c3e8d7770cec9)), closes [#90](https://github.com/cubicecho/server-kit/issues/90)
+
 # [0.32.0](https://github.com/cubicecho/server-kit/compare/v0.31.0...v0.32.0) (2026-12-08)
 
 
