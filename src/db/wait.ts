@@ -6,15 +6,18 @@ import { withDefaults } from '../settings.ts';
 import { DATABASE_DEFAULTS, type DatabaseSettings } from './defaults.ts';
 import { errorCode } from './errors.ts';
 
-/** Codes that mean "not up yet", from the network or from Postgres starting. Anything else is a real failure. */
+/** Codes that mean "not up yet", from the network, the driver or Postgres starting. */
 const RETRYABLE_CODES: readonly string[] = [
   'ECONNREFUSED',
   'ECONNRESET',
   'ENOTFOUND',
   'EAI_AGAIN',
   'ETIMEDOUT',
+  'CONNECTION_CLOSED',
   SqlState.CannotConnectNow,
 ];
+/** What node-postgres says when the server hangs up. It gives this failure no code. */
+const PG_HANG_UP_MESSAGE = 'Connection terminated unexpectedly';
 
 /** Anything that can run a query: the Drizzle client on postgres-js, pg or PGlite. */
 export interface Queryable {
@@ -22,14 +25,31 @@ export interface Queryable {
 }
 
 /**
- * Whether a failure is a database that is still starting.
+ * Whether node-postgres reported that the server hung up.
+ *
+ * @param error - Whatever was thrown. Drizzle wraps the driver's error.
+ * @returns true when the error, or whatever caused it, says so.
+ */
+function isPgHangUp(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  return error.message === PG_HANG_UP_MESSAGE || isPgHangUp(error.cause);
+}
+
+/**
+ * Reads why a database that is still starting did not answer.
  *
  * @param error - Whatever was thrown.
- * @returns true when waiting may cure it.
+ * @returns The driver's code, or its message for a hang-up with no code. Undefined when waiting will not cure it.
  */
-export function isStillStarting(error: unknown): boolean {
+export function startingReason(error: unknown): string | undefined {
   const code = errorCode(error);
-  return code !== undefined && RETRYABLE_CODES.includes(code);
+  const isRetryable = code !== undefined && RETRYABLE_CODES.includes(code);
+  if (isRetryable) {
+    return code;
+  }
+  return isPgHangUp(error) ? PG_HANG_UP_MESSAGE : undefined;
 }
 
 /**
@@ -55,12 +75,14 @@ export async function waitForDatabase(
       return;
     } catch (error) {
       const isOutOfTime = Date.now() + delay > deadline;
-      const shouldGiveUp = isStillStarting(error) === false || isOutOfTime;
+      const reason = startingReason(error);
+      const shouldGiveUp = reason === undefined || isOutOfTime;
       if (shouldGiveUp) {
         throw error;
       }
       const code = errorCode(error);
-      log.warn(`[db] Postgres is not answering yet (${code}), retrying in ${delay} ms`, { code, delayMs: delay });
+      const fields = { reason, ...(code === undefined ? {} : { code }), delayMs: delay };
+      log.warn(`[db] Postgres is not answering yet (${reason}), retrying in ${delay} ms`, fields);
       await sleep(delay);
     }
   }

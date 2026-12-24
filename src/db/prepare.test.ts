@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { recordingLogger } from '../log/recorder.fixture.ts';
 import { appDatabase, createDatabase, openAdmin } from './create.ts';
 import { IS_DRIVER_3 } from './driver.fixture.ts';
-import { coded } from './errors.fixture.ts';
+import { coded, hangUps } from './errors.fixture.ts';
 import { DatabaseBootError } from './errors.ts';
 import { prepareDatabase } from './prepare.ts';
 import { requirePostgres } from './version.ts';
@@ -209,6 +209,26 @@ describe('prepareDatabase', () => {
     const attempt = prepareDatabase(db, { url: URL, isProduction: false, ...FAST, log: recordingLogger() });
     await expect(attempt).rejects.toThrow(DatabaseBootError);
     await expect(attempt).rejects.toThrow(/db\.lan:5438 \(ECONNREFUSED\)/);
+    await expect(attempt).rejects.not.toThrow(/secret/);
+  });
+
+  it.each(hangUps)('waits out a server that hangs up on $driver', async ({ error }) => {
+    const db = server(180_000, { failures: [error, error] });
+
+    await prepareDatabase(db, { url: URL, isProduction: false, ...FAST, log: recordingLogger() });
+
+    // Two hang-ups, the answer, then the version.
+    expect(db.execute).toHaveBeenCalledTimes(4);
+  });
+
+  it.each(hangUps)('says it cannot reach a server that only hangs up on $driver', async ({ error, reason }) => {
+    const db = server(180_000, { failures: Array.from({ length: 1000 }, () => error) });
+
+    const attempt = prepareDatabase(db, { url: URL, isProduction: false, ...FAST, log: recordingLogger() });
+
+    await expect(attempt).rejects.toThrow(DatabaseBootError);
+    await expect(attempt).rejects.toThrow(`Cannot reach Postgres at db.lan:5438 (${reason})`);
+    await expect(attempt).rejects.toMatchObject({ cause: error });
     await expect(attempt).rejects.not.toThrow(/secret/);
   });
 

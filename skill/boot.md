@@ -103,6 +103,7 @@ stopOnSignals(server, { after: closeDatabase });
 
 - **Too old refuses, newer warns.** The minimum is the kit's `MIN_POSTGRES_MAJOR`, 18. Nothing is created or changed on a server before it has been checked.
 - **A server with an extension lists it:** `extensions: ['vector']`. It asks what the server *can* create, since the migration creates it. Compose and CI use an image that ships it (`pgvector/pgvector:pg18`), and PGlite gets it in its constructor in tests.
+- A server that hangs up while starting, as a published Docker port can, is retried like one that refuses the connection.
 - A wrong password is not retried: waiting won't fix config. Only a `DatabaseBootError` is printed as a sentence; anything else is a bug and keeps its stack.
 - `dbConnectTimeoutMs()` falls back to `DATABASE_DEFAULTS.connectTimeoutMs` when `DB_CONNECT_TIMEOUT_MS` is unset.
 - Preflight checks configuration only. Postgres coming up after the app is normal, which is why reachability is `prepareDatabase`'s job.

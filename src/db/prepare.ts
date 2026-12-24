@@ -5,7 +5,7 @@ import type { DatabaseSettings } from './defaults.ts';
 import { type ConnectionString, isSocket, readConnectionString, SCHEME_SEPARATOR } from './driver.ts';
 import { DatabaseBootError, errorCode } from './errors.ts';
 import { type PostgresNeeds, requirePostgres } from './version.ts';
-import { isStillStarting, type Queryable, waitForDatabase } from './wait.ts';
+import { type Queryable, startingReason, waitForDatabase } from './wait.ts';
 
 /** Postgres's port, shown when the driver has none for a host. */
 const DEFAULT_POSTGRES_PORT = 5432;
@@ -50,10 +50,11 @@ export async function prepareDatabase(db: Queryable, options: PrepareOptions): P
   try {
     await waitOrCreate(db, { url, settings, needs, log, open });
   } catch (error) {
-    if (isStillStarting(error)) {
-      throw new DatabaseBootError(unreachable(url, errorCode(error)), { cause: error });
+    const reason = startingReason(error);
+    if (reason === undefined) {
+      throw error;
     }
-    throw error;
+    throw new DatabaseBootError(unreachable(url, reason), { cause: error });
   }
   await requirePostgres(db, needs, log);
 }
@@ -125,14 +126,14 @@ function serverOf(url: string): string | null {
  * Says that a server cannot be reached, without its credentials.
  *
  * @param url - The connection string.
- * @param code - Why, as the driver put it.
+ * @param reason - Why, as the driver put it.
  * @returns The message. It names no place when the driver cannot read the string, rather than lose the error.
  */
-function unreachable(url: string, code: string | undefined): string {
+function unreachable(url: string, reason: string): string {
   const where = serverOf(url);
   const at = where === null ? '' : ` at ${where}`;
   return (
-    `Cannot reach Postgres${at} (${code}). ` +
+    `Cannot reach Postgres${at} (${reason}). ` +
     'Check DATABASE_URL, and that the database is up and reachable from here. With a remote Docker daemon, a port ' +
     "published on 127.0.0.1 is on the daemon host's loopback."
   );

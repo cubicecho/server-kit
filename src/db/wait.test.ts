@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { recordingLogger } from '../log/recorder.fixture.ts';
-import { coded } from './errors.fixture.ts';
+import { coded, hangUps } from './errors.fixture.ts';
 import { errorCode } from './errors.ts';
 import { waitForDatabase } from './wait.ts';
 
@@ -39,14 +39,56 @@ describe('waitForDatabase', () => {
       {
         level: 'warn',
         message: '[db] Postgres is not answering yet (ECONNREFUSED), retrying in 1 ms',
-        fields: { code: 'ECONNREFUSED', delayMs: 1 },
+        fields: { reason: 'ECONNREFUSED', code: 'ECONNREFUSED', delayMs: 1 },
       },
       {
         level: 'warn',
         message: '[db] Postgres is not answering yet (57P03), retrying in 2 ms',
-        fields: { code: '57P03', delayMs: 2 },
+        fields: { reason: '57P03', code: '57P03', delayMs: 2 },
       },
     ]);
+  });
+
+  it.each(hangUps)('retries when the server hangs up on $driver, and says why', async ({ error, reason, fields }) => {
+    const db = flaky([error]);
+    const log = recordingLogger();
+
+    await waitForDatabase(db, FAST, log);
+
+    expect(db.execute).toHaveBeenCalledTimes(2);
+    // Strict, since a key set to undefined is printed.
+    expect(log.lines).toStrictEqual([
+      {
+        level: 'warn',
+        message: `[db] Postgres is not answering yet (${reason}), retrying in 1 ms`,
+        fields: { ...fields, delayMs: 1 },
+      },
+    ]);
+  });
+
+  it('retries a node-postgres hang-up that nothing wraps', async () => {
+    const db = flaky([new Error('Connection terminated unexpectedly')]);
+
+    await waitForDatabase(db, FAST, recordingLogger());
+
+    expect(db.execute).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(hangUps)('gives up with the last error when $driver is still hung up on at the end', async ({ error }) => {
+    const db = { execute: vi.fn(async () => Promise.reject(error)) };
+
+    await expect(waitForDatabase(db, { ...FAST, connectTimeoutMs: 20 }, recordingLogger())).rejects.toBe(error);
+
+    expect(db.execute.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('does not wait on another failure that has no code', async () => {
+    const failure = new Error('Failed query', { cause: new Error('Connection terminated') });
+    const db = flaky([failure]);
+
+    await expect(waitForDatabase(db, FAST, recordingLogger())).rejects.toBe(failure);
+
+    expect(db.execute).toHaveBeenCalledTimes(1);
   });
 
   it('does not wait on a failure that waiting will not cure', async () => {
